@@ -35,7 +35,9 @@ type Biz = Business & {
   months_paid?: number | null
 }
 
-export default function PayListingPanel({ business, canPay, onPaid }: {
+export default function PayListingPanel({ business, canPay, onPaid, withWhatsApp }: {
+  /** Opens with WhatsApp ticked: the owner came here to switch it on. */
+  withWhatsApp?: boolean
   business: Business
   /** The owner (0181). Others are told to ask them — the server refuses them anyway. */
   canPay: boolean
@@ -47,7 +49,7 @@ export default function PayListingPanel({ business, canPay, onPaid }: {
     : [1, 6, 12].includes(Number(b.months_paid)) ? Number(b.months_paid) : 1
   const [months, setMonths] = useState(initialMonths)
   // Ticked unless they chose to leave it out (0119): null = never chose.
-  const [whatsapp, setWhatsapp] = useState(b.renewal_whatsapp !== false)
+  const [whatsapp, setWhatsapp] = useState(withWhatsApp || b.renewal_whatsapp !== false)
   // 0262: Basic or Pro.
   const [waPlan, setWaPlan] = useState<'basic' | 'pro'>(b.renewal_whatsapp_plan === 'pro' ? 'pro' : 'basic')
   const waFee = (t?: { whatsapp_price?: number; whatsapp_pro_price?: number }) =>
@@ -103,6 +105,8 @@ export default function PayListingPanel({ business, canPay, onPaid }: {
   useEffect(loadTrial, [b.id])
   const inTrial = trial?.status === 'approved' && active && daysLeft !== null && daysLeft > 0
   const paidUp = active && daysLeft !== null && daysLeft > 0 && !inTrial
+  // Paid during the free month: the paid term has not begun yet.
+  const freeStill = trial?.status === 'paid' && !!termStart && termStart.getTime() > Date.now()
   const askTrial = async () => {
     setBusy(true); setError(''); setMsg('')
     try { await requestTrial(b.id, trialAddons); loadTrial() } catch (e) { setError((e as Error).message) }
@@ -176,7 +180,7 @@ export default function PayListingPanel({ business, canPay, onPaid }: {
               <div className="font-bold text-navy-700">{TERM_NAME[Number(b.months_paid)] ?? `${b.months_paid} months`}{b.renewal_whatsapp ? ' + WhatsApp' : ''}</div>
             </div>
             <div className="bg-teal-50 rounded-lg px-3 py-2">
-              <div className="text-xs text-gray-500">Active</div>
+              <div className="text-xs text-gray-500">{freeStill ? 'Paid ✓ — starts after your free days' : 'Active'}</div>
               <div className="font-bold text-navy-700">{termStart ? dmy(termStart) : '—'} to {dmy(lastDay)}</div>
             </div>
             <div className="bg-teal-50 rounded-lg px-3 py-2">
@@ -188,7 +192,7 @@ export default function PayListingPanel({ business, canPay, onPaid }: {
         ) : (
           <p className="text-sm text-gray-500 mt-1">
             {inTrial && termEnd
-              ? <>Your free month runs until <b>{dmy(lastDay ?? termEnd)}</b> ({daysLeft} day{daysLeft === 1 ? '' : 's'} left). Pay any time: the paid plan starts after it, so no free days are lost.</>
+              ? <>Your free month runs until <b>{dmy(lastDay ?? termEnd)}</b> ({daysLeft} day{daysLeft === 1 ? '' : 's'} left). Pay any time: the paid plan starts after it, so no free days are lost. WhatsApp works only on a paid plan: tick it below and it starts the moment you pay.</>
               : active && termEnd
               ? <>Your plan ended on <b>{dmy(lastDay ?? termEnd)}</b>. Renew to keep your listing and dashboard open.</>
               : active ? 'Your listing is active.'

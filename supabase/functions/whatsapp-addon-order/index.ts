@@ -63,6 +63,13 @@ Deno.serve(async (req) => {
   if (bErr) return json({ error: bErr.message }, 500)
   if (!b) return json({ error: 'no such business' }, 404)
 
+  // 0345: nothing is bought on its own during the free month — WhatsApp comes
+  // with the full plan, paid from the Plan screen (it starts at once).
+  const { data: trial } = await db.from('free_trials').select('status').eq('business_id', businessId).maybeSingle()
+  if (trial?.status === 'approved') {
+    return json({ error: 'in_free_month', message: 'Activate your full plan to use WhatsApp: pay your plan with WhatsApp ticked. It starts at once, and your free days still count.' }, 409)
+  }
+
   const today = todayIst()
   const terms = await resolveTypeTerms(db, b.vertical)
   const { data: acct } = await db.from('business_wa_accounts')

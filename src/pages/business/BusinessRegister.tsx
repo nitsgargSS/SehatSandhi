@@ -1863,7 +1863,8 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
                               <p style={{ fontSize: 13.5, color: BIZ.muted, lineHeight: 1.6, margin: '6px 0 14px' }}>
                                 {trialDays} days with the plan and add-ons you picked, starting when we approve you. No payment now.
                                 Pay after that to carry on; your records are kept either way. WhatsApp messaging and the social media
-                                add-on are not part of the free month; they begin when you pay for them. For new businesses, once per mobile number.
+                                add-on are not part of the free month: pay your full plan at any time and they start that day,
+                                with your free days still counting. For new businesses, once per mobile number.
                               </p>
                               <button onClick={startTrial} disabled={submitting} style={{ ...btnPrimary, width: '100%', justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: 8, opacity: submitting ? 0.6 : 1 }}>
                                 {submitting && <Loader2 className="w-4 h-4 animate-spin" />} Start free month

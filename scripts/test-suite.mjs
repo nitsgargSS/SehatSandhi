@@ -2445,6 +2445,8 @@ if (!skip()) {
     // p paid during the month: a term already runs past the free one
     await db.query(`insert into payments (business_id, type, status, amount) values ($1, 'listing', 'paid', 2000)`, [p])
     await db.query(`update businesses set term_end = (now() at time zone 'Asia/Kolkata')::date + 30 where id = $1`, [p])
+    expectEq('0346: a payment marks the free month paid at once',
+      (await q1(`select status from free_trials where business_id = $1`, [p])).status, 'paid')
     await db.query(`select sehat_trial_nightly()`)
     expectEq('unpaid at the end → back to pending, trial ended',
       (await q1(`select b.status, t.status ts from businesses b join free_trials t on t.business_id = b.id where b.id = $1`, [a])), { status: 'pending', ts: 'ended' })
