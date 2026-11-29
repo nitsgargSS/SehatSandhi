@@ -74,6 +74,12 @@ Deno.serve(async (req) => {
     return json({ error: 'needs_software', message: 'Add the clinic software first — IPD, lab and pharmacy go with it.' }, 409)
   }
 
+  // 0345: nothing is bought on its own during the free month — pay the full plan first.
+  const { data: trial } = await db.from('free_trials').select('status').eq('business_id', businessId).maybeSingle()
+  if (trial?.status === 'approved') {
+    return json({ error: 'in_free_month', message: 'You are in your free month. Pay your full plan first; then you can add this.' }, 409)
+  }
+
   // ── Is there a paid term to add it to? ──
   const today = todayIst()
   const end = b.term_end ? new Date(`${String(b.term_end).slice(0, 10)}T00:00:00Z`) : null

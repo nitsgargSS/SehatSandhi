@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabase'
 const day = (d: string | null) => d
   ? new Date(`${d.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
   : ''
+const ADDON_NAME: Record<string, string> = { opd: 'OPD', ipd: 'IPD', pathology: 'Pathology', diagnostics: 'Diagnostics', pharmacy: 'Pharmacy' }
 const daysLeft = (d: string | null) => d ? Math.max(0, Math.ceil((new Date(`${d}T00:00:00+05:30`).getTime() - Date.now()) / 86_400_000)) : 0
 
 export default function FreeTrialsPanel({ canChange, onChanged }: { canChange: boolean; onChanged: () => void }) {
@@ -39,7 +40,7 @@ export default function FreeTrialsPanel({ canChange, onChanged }: { canChange: b
     <div>
       <div className="font-semibold text-navy-700">{r.name}</div>
       <div className="text-xs text-gray-500 capitalize">
-        {r.vertical} · {r.phone}{r.addons.length ? ` · ${r.addons.join(', ')}` : ''}
+        {r.vertical} · {r.phone}{r.addons.length ? <span className="normal-case"> · {r.addons.map(a => ADDON_NAME[a] ?? a).join(', ')}</span> : ''}
       </div>
     </div>
   )

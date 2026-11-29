@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { MessageCircle, Wallet, Send, CheckSquare, Square } from 'lucide-react'
 import WhatsAppPatients from './WhatsAppPatients'
 import { shortDate, dateTime } from '../../lib/format'
+import { myTrial } from '../../lib/trialApi'
 import PayListingPanel from './PayListingPanel'
 import { supabase } from '../../lib/supabase'
 import { whatsappAddon, WhatsappAddonQuote, loadRazorpayCheckout, verifyRazorpayPayment } from '../../lib/businessApi'
@@ -56,6 +57,9 @@ export default function WhatsAppPanel({ businessId, businessName, prefill, busin
   const [access, setAccess] = useState<WaAccess | null>(null)
   const [renewOpen, setRenewOpen] = useState(false)
   useEffect(() => { getWaAccess(businessId).then(setAccess).catch(() => setAccess(null)) }, [businessId])
+  // 0345: in the free month WhatsApp comes only with the full plan.
+  const [inFreeMonth, setInFreeMonth] = useState(false)
+  useEffect(() => { myTrial(businessId).then(t => setInFreeMonth(t?.status === 'approved'), () => setInFreeMonth(false)) }, [businessId])
 
   // Mid-term (26 Sep 2026): with a plan already paid for, WhatsApp is its own
   // fee, pro rata to the plan's end — not a second plan term. The renewal
@@ -89,12 +93,16 @@ export default function WhatsAppPanel({ businessId, businessName, prefill, busin
           {access.state === 'locked' ? (
             <><b>WhatsApp marketing is paused.</b> Your WhatsApp plan ended on {access.expires_on ? shortDate(access.expires_on) : '—'} and
             was not renewed. Renew below to pick up where you left off — your wallet balance, patients and past broadcasts are all kept.</>
+          ) : inFreeMonth ? (
+            <><b>Activate your full plan to use WhatsApp.</b> Pay your plan below with WhatsApp ticked: WhatsApp starts
+            the moment you pay, and your free days still count. Each broadcast message is paid separately from a wallet.</>
           ) : (
             <><b>Add WhatsApp to your plan</b> to send camp, notice and health-tip messages to your patients.
             It is charged with your plan every term; each message is paid separately from a wallet.</>
           )}
         </div>
-        <PayListingPanel business={business} canPay onPaid={() => window.location.reload()} />
+        <PayListingPanel key={inFreeMonth ? 'trial' : 'plan'} business={business} canPay withWhatsApp={inFreeMonth}
+          onPaid={() => window.location.reload()} />
       </div>
     )
   }
