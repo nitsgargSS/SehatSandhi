@@ -2360,6 +2360,119 @@ if (!skip()) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// 0345 — the free first month: ask, approve, reminders, expiry, paying, and an
+// owner who cannot change their own plan. Rolled back; nothing is sent.
+sec('free trial')
+if (!skip()) {
+  await inRollback(async () => { await db.query('savepoint ft_all'); try {
+    const q1 = async (sql, params = []) => (await db.query(sql, params)).rows[0]
+    const asPg = async () => { await db.query('reset role'); await db.query(`select set_config('request.jwt.claims', '', true)`) }
+    const as = async (who) => {
+      await asPg()
+      await db.query(`set local role ${who === 'anon' ? 'anon' : 'authenticated'}`)
+      if (who !== 'anon') await db.query(`select set_config('request.jwt.claims', $1, true)`,
+        [JSON.stringify({ sub: uid[who], role: 'authenticated', email: emails[who] })])
+    }
+    const refused = async (name, sql, params, mustMatch) => {
+      await db.query('savepoint ft_t')
+      try { await db.query(sql, params); await db.query('release savepoint ft_t'); record(name, false, 'expected to be refused, but it succeeded') }
+      catch (e) {
+        await db.query('rollback to savepoint ft_t')
+        const m = e.message.split('\n')[0]; const ok = !mustMatch || new RegExp(mustMatch, 'i').test(m)
+        record(name, ok ? true : 'warn', ok ? undefined : `refused, but for: ${m}`)
+      }
+    }
+    const mk = async (phone, extra = {}) => (await q1(
+      `insert into businesses (name, vertical, status, phone, plan_kind) values ($1, $2, 'pending', $3, $4) returning id`,
+      [`[TEST] Trial ${phone}`, extra.vertical ?? 'clinic', phone, extra.plan_kind ?? 'software'])).id
+
+    await asPg()
+    await db.query(`update plan_settings set free_trial_days = 0 where id`)
+    const a = await mk('9000066661')
+    await as('anon')
+    await refused('switched off → no request', `select sehat_trial_request($1, '{}')`, [a], 'not being offered')
+    await as('admin'); await db.query(`select sehat_admin_trial_days_set(30)`)
+    await as('anon')
+    expectEq('the signup page sees the offer', (await q1(`select sehat_trial_days() n`)).n, 30)
+    await db.query(`select sehat_trial_request($1, array['ipd','social','whatsapp'])`, [a])
+    await asPg()
+    let t = await q1(`select * from free_trials where business_id = $1`, [a])
+    expectEq('a new clinic asks → waiting, paid add-ons dropped', [t.status, t.addons], ['requested', ['ipd']])
+    expectEq('… and the admin is emailed', (await q1(`select count(*)::int n from email_outbox where kind = 'intl_notice' and payload->>'subject' like '%[TEST] Trial 9000066661'`)).n, 1)
+    await refused('the same business twice is refused', `select sehat_trial_request($1, '{}')`, [a], 'already')
+    const b = await mk('9000066661')
+    await refused('the same mobile number twice is refused', `select sehat_trial_request($1, '{}')`, [b], 'already had')
+    const m = await mk('9000066662', { plan_kind: 'marketing' })
+    await refused('the marketing plan has no free month', `select sehat_trial_request($1, '{}')`, [m], 'marketing')
+    const old = await mk('9000066663')
+    await db.query(`update businesses set created_at = now() - interval '30 days' where id = $1`, [old])
+    await as('anon')
+    await refused('an old signup needs its owner to ask', `select sehat_trial_request($1, '{}')`, [old], 'Sign in')
+    await asPg()
+    const paidBiz = await mk('9000066664')
+    await db.query(`insert into payments (business_id, type, status, amount) values ($1, 'listing', 'paid', 100)`, [paidBiz])
+    await refused('a business that has paid is refused', `select sehat_trial_request($1, '{}')`, [paidBiz], 'new business')
+
+    await as('owner')
+    await refused('only an admin approves', `select sehat_admin_trial_decide($1, true)`, [a], 'Admins only')
+    await as('admin'); await db.query(`select sehat_admin_trial_decide($1, true, null)`, [a])
+    await asPg()
+    const biz = await q1(`select status, term_start = (now() at time zone 'Asia/Kolkata')::date s, term_end - term_start d, opd_module, ipd_module, pharmacy_module, social_addon from businesses where id = $1`, [a])
+    expectEq('approved → active for 30 days from today', [biz.status, biz.s, biz.d], ['active', true, 30])
+    expectEq('… with the chosen modules, no paid add-ons', [biz.opd_module, biz.ipd_module, biz.pharmacy_module, !!biz.social_addon], [true, true, true, false])
+    expectEq('… no payment row is written', (await q1(`select count(*)::int n from payments where business_id = $1`, [a])).n, 0)
+    expectEq('… and it is not counted as paying', (await q1(`select paying_now from partner_plan_status where business_id = $1`, [a])).paying_now, false)
+
+    // the plain Approve button (web and app) starts the month too
+    const p = await mk('9000066665')
+    await db.query(`select sehat_trial_request($1, '{}')`, [p])
+    await as('admin'); await db.query(`update businesses set status = 'active' where id = $1`, [p])
+    await asPg()
+    expectEq('plain Approve starts the month, never an endless one',
+      (await q1(`select b.term_end - b.term_start d, t.status from businesses b join free_trials t on t.business_id = b.id where b.id = $1`, [p])), { d: 30, status: 'approved' })
+
+    // reminders
+    for (const d of [7, 2]) {
+      await db.query(`update free_trials set ends_on = (now() at time zone 'Asia/Kolkata')::date + $2::int where business_id = $1`, [a, d])
+      await db.query(`update businesses set term_end = (now() at time zone 'Asia/Kolkata')::date + $2::int where id = $1`, [a, d])
+      await db.query(`select sehat_trial_nightly()`); await db.query(`select sehat_trial_nightly()`)
+      expectEq(`reminder ${d} days before, once`, (await q1(`select count(*)::int n from billing_notifications where business_id = $1 and kind = 'trial_ending' and days_before = $2`, [a, d])).n, 1)
+    }
+
+    // expiry
+    await db.query(`update free_trials set ends_on = (now() at time zone 'Asia/Kolkata')::date where business_id in ($1, $2)`, [a, p])
+    await db.query(`update businesses set term_end = (now() at time zone 'Asia/Kolkata')::date where id = $1`, [a])
+    // p paid during the month: a term already runs past the free one
+    await db.query(`insert into payments (business_id, type, status, amount) values ($1, 'listing', 'paid', 2000)`, [p])
+    await db.query(`update businesses set term_end = (now() at time zone 'Asia/Kolkata')::date + 30 where id = $1`, [p])
+    await db.query(`select sehat_trial_nightly()`)
+    expectEq('unpaid at the end → back to pending, trial ended',
+      (await q1(`select b.status, t.status ts from businesses b join free_trials t on t.business_id = b.id where b.id = $1`, [a])), { status: 'pending', ts: 'ended' })
+    expectEq('… and told so', (await q1(`select count(*)::int n from billing_notifications where business_id = $1 and kind = 'trial_ended'`, [a])).n, 1)
+    expectEq('paid during the month → stays active, marked paid',
+      (await q1(`select b.status, t.status ts from businesses b join free_trials t on t.business_id = b.id where b.id = $1`, [p])), { status: 'active', ts: 'paid' })
+    await as('admin'); await db.query(`update businesses set status = 'active' where id = $1`, [a]); await asPg()
+    expectTrue('re-approving an ended one does not give a second month',
+      (await q1(`select status from free_trials where business_id = $1`, [a])).status === 'ended', 'trial restarted')
+
+    // the guard
+    await as('owner')
+    const own = (await q1(`select id from businesses where sehat_caller_is_business(id) order by created_at limit 1`))?.id
+    if (!own) record('the owner persona has a business', false, 'none')
+    else {
+      await refused('an owner cannot extend their own term', `update businesses set term_end = current_date + 3650 where id = $1`, [own], 'changed by payment')
+      await refused('… or switch their own modules on', `update businesses set ipd_module = not coalesce(ipd_module, false) where id = $1`, [own], 'changed by payment')
+      await db.query('savepoint ft_g')
+      const r = await db.query(`update businesses set gstin = gstin where id = $1`, [own])
+      expectEq('… but still saves their own details', r.rowCount, 1)
+      await db.query('release savepoint ft_g')
+    }
+    await as('admin')
+    expectEq('an admin still edits a plan', (await db.query(`update businesses set term_end = current_date + 5 where id = $1`, [a])).rowCount, 1)
+  } finally { await db.query('rollback to savepoint ft_all') } })
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 sec('integrity')
 const orphanStays = (await raw(`select count(*)::int n from admission_bed_stays s
   left join admissions a on a.id=s.admission_id where a.id is null`))[0].n

@@ -1,5 +1,6 @@
 import { BIZ } from './shared'
 import { money } from '../../lib/format'
+import { useTrialDays } from '../../lib/trialApi'
 import type { PlanCatalogue, PlanTier } from '../../hooks/usePlanCatalogue'
 
 // The /business pricing section under the plans by number of doctors (0272):
@@ -27,6 +28,7 @@ export default function TieredPricing({ catalogue, gstNote, ambulancePrice }: {
   /** Ambulance services are not on these plans; they keep the listing fee. Null hides the line. */
   ambulancePrice: number | null
 }) {
+  const trialDays = useTrialDays()
   const { settings: s, tiers, addons } = catalogue
   const core = tiers.filter(t => t.family === 'core')
   const others = tiers.filter(t => t.family !== 'core')
@@ -133,7 +135,7 @@ export default function TieredPricing({ catalogue, gstNote, ambulancePrice }: {
       )}
 
       <p style={{ fontSize: 13.5, color: BIZ.mutedWarm, textAlign: 'center', marginTop: 30, maxWidth: 680, marginLeft: 'auto', marginRight: 'auto', lineHeight: 1.6 }}>
-        Start with a 1-month paid trial, then go yearly: 12 months for the price of {Number(s.months12_factor)}.
+        {trialDays > 0 ? <><b>Your first month is free</b> (new businesses, after approval). Then pay monthly, or go yearly:</> : <>Pay monthly, or go yearly:</>} 12 months for the price of {Number(s.months12_factor)}.
         {' '}Your price is held for the term you pay for, and you see the total before you pay.
         {gstNote && ` Prices are ${gstNote.startsWith('incl') ? gstNote : `shown before GST; ${gstNote.replace(/^\+ /, '')} is added`}, with a tax invoice for every payment.`}
         {ambulancePrice !== null && ` Ambulance services: ${money(ambulancePrice)}/month listing fee.`}

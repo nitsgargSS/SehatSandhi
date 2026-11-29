@@ -25,6 +25,7 @@ import PatientReportPanel from './PatientReportPanel'
 import LabPanel from './LabPanel'
 import PatientAreasPanel from './PatientAreasPanel'
 import WhatsAppPanel from './WhatsAppPanel'
+import { MyTrial, myTrial } from '../../lib/trialApi'
 import PayListingPanel from './PayListingPanel'
 import { MyPractice, DoctorsOverview, OpdFee } from './DoctorWorkspace'
 import LetterheadSettings from './LetterheadSettings'
@@ -1254,6 +1255,16 @@ export default function DoctorDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, tab, tabIds])
 
+  // 0345: the free month — asked for, running or over.
+  const [trial, setTrial] = useState<MyTrial | null>(null)
+  useEffect(() => {
+    setTrial(null)
+    if (doctor?.id) myTrial(doctor.id).then(setTrial, () => setTrial(null))
+  }, [doctor?.id, doctor?.status])
+  const trialDaysLeft = trial?.status === 'approved' && trial.ends_on
+    ? Math.ceil((new Date(`${trial.ends_on}T00:00:00+05:30`).getTime() - Date.now()) / 86_400_000)
+    : 0
+
   // ── Unpaid listings ──────────────────────────────────────────────────────
   // A business that owes a monthly fee and has not paid gets PAY_WINDOW_DAYS
   // from registering to use the dashboard; after that everything except
@@ -1273,7 +1284,9 @@ export default function DoctorDashboard() {
   const payDaysLeft = doctor
     ? Math.ceil(PAY_WINDOW_DAYS - (Date.now() - new Date(doctor.created_at).getTime()) / 86_400_000)
     : 0
-  const payLocked = owesFee && payDaysLeft <= 0
+  // A free month waiting for our approval does not run the pay window out.
+  const trialWaiting = trial?.status === 'requested'
+  const payLocked = owesFee && payDaysLeft <= 0 && !trialWaiting
 
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center">
@@ -1340,8 +1353,10 @@ export default function DoctorDashboard() {
           </button>
         </div>
         <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 text-sm">
-          <b>{doctor.name}</b> has not been paid for. The {PAY_WINDOW_DAYS}-day window after registering has ended,
-          so the dashboard is paused until the listing is paid. Everything you entered is kept.
+          {trial?.status === 'ended'
+            ? <>The free month of <b>{doctor.name}</b> has ended, so the dashboard is paused until the plan is paid. Everything you entered is kept.</>
+            : <><b>{doctor.name}</b> has not been paid for. The {PAY_WINDOW_DAYS}-day window after registering has ended,
+              so the dashboard is paused until the listing is paid. Everything you entered is kept.</>}
         </div>
         <PayListingPanel business={doctor} canPay={isOwner} onPaid={() => window.location.reload()} />
       </div>
@@ -1545,12 +1560,24 @@ export default function DoctorDashboard() {
         </div>
 
         {/* Still inside the pay window: say how long is left before the lock. */}
+        {trialDaysLeft > 0 && !trialWaiting && (
+          <div className="mb-5 space-y-3">
+            <div className="bg-teal-50 border border-teal-200 text-teal-900 rounded-xl px-4 py-3 text-sm flex items-center justify-between gap-3 flex-wrap">
+              <span>Free month: <b>{trialDaysLeft} day{trialDaysLeft === 1 ? '' : 's'} left</b>. Pay before it ends to carry on without a break.</span>
+              {isOwner && <button onClick={() => setShowPay(v => !v)} className="btn-teal text-sm">{showPay ? 'Hide' : 'See plan and pay'}</button>}
+            </div>
+            {showPay && <PayListingPanel business={doctor!} canPay={isOwner} onPaid={() => window.location.reload()} />}
+          </div>
+        )}
+
         {owesFee && !payLocked && (
           <div className="mb-5 space-y-3">
             <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 text-sm flex items-center justify-between gap-3 flex-wrap">
               <span>
-                Your listing is not paid yet. Pay within <b>{payDaysLeft} day{payDaysLeft === 1 ? '' : 's'}</b> to
-                keep using the dashboard; after that only payment will be available.
+                {trialWaiting
+                  ? <>Your <b>free month</b> is waiting for our approval. It starts on the day we approve it.</>
+                  : <>Your listing is not paid yet. Pay within <b>{payDaysLeft} day{payDaysLeft === 1 ? '' : 's'}</b> to
+                    keep using the dashboard; after that only payment will be available.</>}
               </span>
               <button onClick={() => setShowPay(v => !v)} className="btn-teal text-sm">{showPay ? 'Hide' : 'Pay now'}</button>
             </div>

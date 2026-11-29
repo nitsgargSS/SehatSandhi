@@ -22,7 +22,7 @@ interface Content {
 const content: Record<'en' | 'hi', Content> = {
   en: {
     title: 'Terms of Service',
-    updated: 'Last updated: 28 October 2026',
+    updated: 'Last updated: 29 November 2026',
     intro: 'These terms govern your use of Sehatsandhi, operated by NG Technologies. By using our WhatsApp service or website, you agree to these terms.',
     sections: [
       {
@@ -47,7 +47,7 @@ const content: Record<'en' | 'hi', Content> = {
       },
       {
         h: '6. Fees and Payment',
-        p: 'Clinics, hospitals, labs, pharmacies and ambulance services pay a listing fee for the term they choose, shown in full before they pay; what each plan includes, and the price of each add-on such as the IPD system, are shown on our pricing page and at checkout. Insurance advisors list free and pay a flat fee, shown before they accept, for each lead they choose to accept, taken from a prepaid wallet. Sehatsandhi charges no commission on any consultation, medicine order, ambulance trip or insurance policy. Optional add-ons, such as WhatsApp messaging, are priced at checkout. Fees are non-refundable except as described in our Refund & Cancellation Policy. We do not guarantee any specific volume of patients, orders, trips or leads.',
+        p: 'Clinics, hospitals, labs, pharmacies and ambulance services pay a listing fee for the term they choose, shown in full before they pay. When we offer a free first month, it is for a new business, once per mobile number, starts on the day we approve it and covers the software plan and add-ons chosen, not WhatsApp messaging or the social media add-on; if no payment is made when it ends, the dashboard and listing are paused and the records are kept. What each plan includes, and the price of each add-on such as the IPD system, are shown on our pricing page and at checkout. Insurance advisors list free and pay a flat fee, shown before they accept, for each lead they choose to accept, taken from a prepaid wallet. Sehatsandhi charges no commission on any consultation, medicine order, ambulance trip or insurance policy. Optional add-ons, such as WhatsApp messaging, are priced at checkout. Fees are non-refundable except as described in our Refund & Cancellation Policy. We do not guarantee any specific volume of patients, orders, trips or leads.',
         link: { to: '/refund', label: 'Read the Refund & Cancellation Policy →' },
       },
       {
@@ -86,7 +86,7 @@ const content: Record<'en' | 'hi', Content> = {
   },
   hi: {
     title: 'सेवा की शर्तें',
-    updated: 'आखिरी अपडेट: 4 अक्टूबर 2026',
+    updated: 'आखिरी अपडेट: 29 नवंबर 2026',
     intro: 'ये शर्तें Sehatsandhi के इस्तेमाल को गवर्न करती हैं, जो NG Technologies द्वारा संचालित है। हमारी WhatsApp सर्विस या वेबसाइट इस्तेमाल करके, आप इन शर्तों से सहमत होते हैं।',
     sections: [
       {
@@ -111,7 +111,7 @@ const content: Record<'en' | 'hi', Content> = {
       },
       {
         h: '6. फीस और पेमेंट',
-        p: 'क्लिनिक, हॉस्पिटल, लैब, फार्मेसी और एम्बुलेंस सेवाएँ अपनी चुनी हुई अवधि के लिए लिस्टिंग फीस देते हैं, जो पेमेंट से पहले पूरी दिखाई जाती है; क्लिनिक और हॉस्पिटल के लिए OPD और IPD सिस्टम फ़िलहाल बिना अतिरिक्त चार्ज के शामिल हैं। बीमा सलाहकार मुफ़्त लिस्ट होते हैं और जो लीड वे स्वीकार करना चुनें, हर लीड के लिए एक तय फीस देते हैं — जो स्वीकार करने से पहले दिखती है और प्रीपेड वॉलेट से कटती है। Sehatsandhi किसी कंसल्टेशन, दवाई के ऑर्डर, एम्बुलेंस यात्रा या बीमा पॉलिसी पर कोई कमीशन नहीं लेता। WhatsApp मैसेजिंग जैसे ऑप्शनल ऐड-ऑन की कीमत चेकआउट पर दिखती है। फीस नॉन-रिफंडेबल है सिवाय हमारी रिफंड और कैंसिलेशन पॉलिसी में बताए गए मामलों के। हम किसी तय संख्या में मरीज़, ऑर्डर, यात्राएँ या लीड्स की गारंटी नहीं देते।',
+        p: 'जब हम पहला महीना मुफ़्त देते हैं, तो वह नए बिज़नेस के लिए, एक मोबाइल नंबर पर एक बार होता है, हमारी मंज़ूरी के दिन से शुरू होता है और चुने गए सॉफ़्टवेयर प्लान व ऐड-ऑन पर लागू होता है, WhatsApp मैसेजिंग और सोशल मीडिया ऐड-ऑन पर नहीं; उसके खत्म होने पर पेमेंट न हो तो डैशबोर्ड और लिस्टिंग रोक दी जाती है और रिकॉर्ड सुरक्षित रहते हैं। क्लिनिक, हॉस्पिटल, लैब, फार्मेसी और एम्बुलेंस सेवाएँ अपनी चुनी हुई अवधि के लिए लिस्टिंग फीस देते हैं, जो पेमेंट से पहले पूरी दिखाई जाती है; क्लिनिक और हॉस्पिटल के लिए OPD और IPD सिस्टम फ़िलहाल बिना अतिरिक्त चार्ज के शामिल हैं। बीमा सलाहकार मुफ़्त लिस्ट होते हैं और जो लीड वे स्वीकार करना चुनें, हर लीड के लिए एक तय फीस देते हैं — जो स्वीकार करने से पहले दिखती है और प्रीपेड वॉलेट से कटती है। Sehatsandhi किसी कंसल्टेशन, दवाई के ऑर्डर, एम्बुलेंस यात्रा या बीमा पॉलिसी पर कोई कमीशन नहीं लेता। WhatsApp मैसेजिंग जैसे ऑप्शनल ऐड-ऑन की कीमत चेकआउट पर दिखती है। फीस नॉन-रिफंडेबल है सिवाय हमारी रिफंड और कैंसिलेशन पॉलिसी में बताए गए मामलों के। हम किसी तय संख्या में मरीज़, ऑर्डर, यात्राएँ या लीड्स की गारंटी नहीं देते।',
         link: { to: '/refund', label: 'रिफंड और कैंसिलेशन पॉलिसी पढ़ें →' },
       },
       {

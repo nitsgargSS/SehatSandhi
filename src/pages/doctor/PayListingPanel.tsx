@@ -6,6 +6,7 @@ import {
 import { usePublicAreas } from '../../hooks/useServiceAreas'
 import { isValidGstin, GST_STATE_NAMES } from '../../hooks/useTaxSettings'
 import { BIZ } from '../business/shared'
+import { MyTrial, TRIAL_VERTICALS, myTrial, requestTrial } from '../../lib/trialApi'
 import { Business } from '../../types'
 
 // Plan & billing, on the dashboard (0117). The same pricing and payment as the
@@ -95,7 +96,21 @@ export default function PayListingPanel({ business, canPay, onPaid }: {
   const termStart = b.term_start ? new Date(`${String(b.term_start).slice(0, 10)}T00:00:00+05:30`) : null
   const lastDay = termEnd ? new Date(termEnd.getTime() - 86_400_000) : null
   const daysLeft = termEnd ? Math.ceil((termEnd.getTime() - Date.now()) / 86_400_000) : null
-  const paidUp = active && daysLeft !== null && daysLeft > 0
+  // 0345: the free month — running, it is not "paid up": payment stays open.
+  const [trial, setTrial] = useState<MyTrial | null>(null)
+  const [trialAddons, setTrialAddons] = useState<string[]>([])
+  const loadTrial = () => { myTrial(b.id).then(setTrial, () => setTrial(null)) }
+  useEffect(loadTrial, [b.id])
+  const inTrial = trial?.status === 'approved' && active && daysLeft !== null && daysLeft > 0
+  const paidUp = active && daysLeft !== null && daysLeft > 0 && !inTrial
+  const askTrial = async () => {
+    setBusy(true); setError(''); setMsg('')
+    try { await requestTrial(b.id, trialAddons); loadTrial() } catch (e) { setError((e as Error).message) }
+    setBusy(false)
+  }
+  const addonChoices: [string, string][] = ['clinic', 'hospital'].includes(b.vertical ?? '')
+    ? [['ipd', 'IPD (with pharmacy)'], ['pathology', 'Pathology lab'], ['diagnostics', 'Diagnostics'], ['pharmacy', 'Pharmacy']]
+    : []
   // 26 Oct 2026: paid up, the plan choices stay closed until asked for.
   const [changing, setChanging] = useState(false)
   const terms = price?.terms ?? []
@@ -172,7 +187,9 @@ export default function PayListingPanel({ business, canPay, onPaid }: {
           </div>
         ) : (
           <p className="text-sm text-gray-500 mt-1">
-            {active && termEnd
+            {inTrial && termEnd
+              ? <>Your free month runs until <b>{dmy(lastDay ?? termEnd)}</b> ({daysLeft} day{daysLeft === 1 ? '' : 's'} left). Pay any time: the paid plan starts after it, so no free days are lost.</>
+              : active && termEnd
               ? <>Your plan ended on <b>{dmy(lastDay ?? termEnd)}</b>. Renew to keep your listing and dashboard open.</>
               : active ? 'Your listing is active.'
               : 'Your listing goes live, and the dashboard opens fully, as soon as the payment goes through.'}
@@ -180,6 +197,35 @@ export default function PayListingPanel({ business, canPay, onPaid }: {
           </p>
         )}
       </div>
+
+      {trial?.status === 'requested' && (
+        <p className="text-sm bg-teal-50 border border-teal-200 text-teal-800 rounded-lg px-3 py-2">
+          Your free month is waiting for our approval. It starts on the day we approve it. You can also pay now.
+        </p>
+      )}
+      {trial?.status === 'ended' && !active && (
+        <p className="text-sm bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-3 py-2">
+          Your free month has ended. Everything you entered is kept; pay below to open it again.
+        </p>
+      )}
+      {canPay && trial?.can_ask && TRIAL_VERTICALS.includes(b.vertical ?? '') && (
+        <div className="bg-teal-50 border border-teal-200 rounded-lg px-4 py-3 text-sm space-y-2">
+          <p className="font-bold text-navy-700">First month free ({trial.days} days)</p>
+          <p className="text-gray-600">Starts when we approve it. WhatsApp and the social media add-on are not included.</p>
+          {addonChoices.length > 0 && (
+            <div className="flex gap-3 flex-wrap">
+              {addonChoices.map(([code, label]) => (
+                <label key={code} className="flex items-center gap-1.5">
+                  <input type="checkbox" checked={trialAddons.includes(code)}
+                    onChange={() => setTrialAddons(a => a.includes(code) ? a.filter(x => x !== code) : [...a, code])} />
+                  {label}
+                </label>
+              ))}
+            </div>
+          )}
+          <button onClick={askTrial} disabled={busy} className="btn-teal disabled:opacity-50">Ask for the free month</button>
+        </div>
+      )}
 
       {paidUp && termEnd && !changing && (
         <div className="flex items-center justify-between gap-3 flex-wrap text-sm text-gray-600">
@@ -284,14 +330,14 @@ export default function PayListingPanel({ business, canPay, onPaid }: {
               {price.tax.applied && due > 0 && (price.tax.igst > 0
                 ? <div className="flex justify-between text-gray-500"><span>IGST {price.tax.rate}%</span><span>{inr(price.tax.igst)}</span></div>
                 : <div className="flex justify-between text-gray-500"><span>CGST + SGST {price.tax.rate}%</span><span>{inr(price.tax.cgst + price.tax.sgst)}</span></div>)}
-              <div className="flex justify-between font-bold text-navy-700 pt-1 border-t border-gray-200"><span>{paidUp && termEnd ? `Renewal from ${dmy(termEnd)}` : 'Due now'}</span><span>{inr(due)}</span></div>
+              <div className="flex justify-between font-bold text-navy-700 pt-1 border-t border-gray-200"><span>{inTrial && termEnd ? `Due now (plan from ${dmy(termEnd)})` : paidUp && termEnd ? `Renewal from ${dmy(termEnd)}` : 'Due now'}</span><span>{inr(due)}</span></div>
               {price.commissionPercent > 0 && <p className="text-xs text-gray-500">Free during the launch offer. Later, a {price.commissionPercent}% commission will apply only to business that comes to you through Sehatsandhi.</p>}
             </>}
           </div>
 
           <div className="flex gap-2 flex-wrap">
             <button onClick={pay} disabled={busy || pricing || due <= 0} className="btn-teal disabled:opacity-50">
-              {busy ? 'Opening payment…' : `${paidUp ? 'Renew early —' : active ? 'Renew' : 'Pay'} ${inr(due)} with Razorpay`}
+              {busy ? 'Opening payment…' : `${paidUp ? 'Renew early —' : active && !inTrial ? 'Renew' : 'Pay'} ${inr(due)} with Razorpay`}
             </button>
             {active && (
               <button onClick={saveChoice} disabled={busy} className="btn-outline disabled:opacity-50">Save for next renewal</button>
