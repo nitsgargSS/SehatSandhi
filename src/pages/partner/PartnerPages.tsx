@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import PartnerShell, { ClosedNote, usePartnerMe, useTx } from './PartnerShell'
-import { careMe, careSettings, registerPartner, requestPartnerCode, usePartnerProgramEnabled, verifyPartnerCode } from '../../lib/careApi'
+import { careMe, careSettings, registerPartner, requestPartnerCode, usePartnerEmail, usePartnerProgramEnabled, verifyPartnerCode } from '../../lib/careApi'
 
 // Public and sign-up pages of the Care Partner Program (0331):
 //   /partner               what the program is, the fee disclosed up front
@@ -31,6 +31,7 @@ function FeeLine() {
 }
 
 export function PartnerLanding() {
+  const partnerEmail = usePartnerEmail()
   const { tx } = useTx()
   const enabled = usePartnerProgramEnabled()
   return (
@@ -59,8 +60,8 @@ export function PartnerLanding() {
           <Link to="/partner/login" className="btn-teal py-3 px-6 text-base">{tx('Register as a partner', 'पार्टनर के रूप में रजिस्टर करें')}</Link>
           <Link to="/partner/how-it-works" className="py-3 px-5 rounded-xl border border-gray-300 text-gray-700 font-semibold">{tx('How it works', 'यह कैसे काम करता है')}</Link>
         </div>
-        <p className="text-xs text-gray-500">{tx('Questions? See Help, or write to contact@sehatsandhi.com. We do not offer phone support for the Partner Program.',
-          'सवाल? Help देखें, या contact@sehatsandhi.com पर लिखें। पार्टनर प्रोग्राम के लिए फ़ोन सहायता नहीं है।')}</p>
+        <p className="text-xs text-gray-500">{tx(`Questions? See Help, or write to ${partnerEmail}. We do not offer phone support for the Partner Program.`,
+          `सवाल? Help देखें, या ${partnerEmail} पर लिखें। पार्टनर प्रोग्राम के लिए फ़ोन सहायता नहीं है।`)}</p>
       </>)}
     </PartnerShell>
   )

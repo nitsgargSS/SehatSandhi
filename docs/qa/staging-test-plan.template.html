@@ -1,0 +1,611 @@
+<title>Sehatsandhi Staging Test Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a printable field manual — one column, each module starts a new printed page, every test is a numbered card with a result box. */
+:root {
+  --bg: #fbfcfb; --surface: #ffffff; --ink: #18232e; --muted: #5a6a76; --line: #d6dfdc;
+  --accent: #0f766e; --accent-soft: #e3f2ef; --warn: #9a5b00; --warn-soft: #fff4df; --bad: #a3242b;
+  --display: "Space Grotesk", "Inter", system-ui, sans-serif; --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1518; --surface: #161f23; --ink: #e5ecea; --muted: #9db0ad; --line: #2a3a3e;
+  --accent: #4fd1c0; --accent-soft: #123430; --warn: #f2b45a; --warn-soft: #2f2410; --bad: #ff8a90; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1518; --surface: #161f23; --ink: #e5ecea; --muted: #9db0ad; --line: #2a3a3e;
+  --accent: #4fd1c0; --accent-soft: #123430; --warn: #f2b45a; --warn-soft: #2f2410; --bad: #ff8a90; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font: 15px/1.6 var(--body); }
+.wrap { max-width: 920px; margin: 0 auto; padding-block: 28px 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { font-family: var(--display); line-height: 1.2; text-wrap: balance; margin: 0; }
+h1 { font-size: 2.1rem; letter-spacing: -.01em; }
+h2 { font-size: 1.45rem; margin-top: 2.6rem; padding-top: .8rem; border-top: 3px solid var(--accent); }
+h3 { font-size: 1.05rem; margin-top: 1.4rem; }
+p { margin: .5rem 0; max-width: 72ch; }
+.sub { color: var(--muted); }
+.label { font: 600 .72rem/1 var(--body); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
+code, .mono { font-family: var(--mono); font-size: .88em; background: var(--accent-soft); padding: .08em .35em; border-radius: 4px; word-break: break-word; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin: 12px 0; }
+.note { background: var(--warn-soft); border-left: 4px solid var(--warn); padding: 10px 14px; border-radius: 4px; margin: 12px 0; }
+.note b { color: var(--warn); }
+.tablewrap { overflow-x: auto; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { text-align: left; vertical-align: top; padding: 7px 9px; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; background: var(--surface); }
+td.mono, td code { white-space: nowrap; }
+.toc { columns: 2; column-gap: 28px; padding-left: 1.2rem; }
+.toc li { break-inside: avoid; margin: 2px 0; }
+@media (max-width: 640px) { .toc { columns: 1; } }
+.test { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px 10px; margin: 12px 0; break-inside: avoid; }
+.test header { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+.test .id { font: 600 .82rem var(--mono); color: var(--accent); }
+.test .name { font-weight: 600; }
+.test .who { font-size: .82rem; color: var(--muted); }
+.test ol { margin: 6px 0 4px; padding-left: 1.3rem; }
+.test li { margin: 2px 0; }
+.expect { margin: 6px 0 0; font-size: .92rem; }
+.expect b { color: var(--accent); }
+.result { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: .85rem; color: var(--muted); }
+.cb { display: inline-block; width: 14px; height: 14px; border: 1.5px solid var(--muted); border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+.line { flex: 1 1 220px; border-bottom: 1px solid var(--line); min-height: 1.2em; }
+.pw { font: 600 1rem var(--mono); background: var(--accent-soft); padding: 2px 8px; border-radius: 4px; }
+footer { margin-top: 3rem; color: var(--muted); font-size: .85rem; }
+@media print {
+  :root, :root[data-theme="dark"] { --bg: #fff; --surface: #fff; --ink: #111; --muted: #444; --line: #bbb; --accent: #0b5f58; --accent-soft: #eef6f4; --warn: #7a4600; --warn-soft: #fff6e6; color-scheme: light; }
+  body { font-size: 11pt; }
+  .wrap { max-width: none; padding: 0; }
+  h2 { break-before: page; margin-top: 0; }
+  h2.keep { break-before: auto; }
+  .test, .box, .note, tr { break-inside: avoid; }
+  a { color: inherit; text-decoration: none; }
+}
+</style>
+
+<div class="wrap">
+<span class="label">Sehatsandhi · QA on staging</span>
+<h1>Staging Test Plan</h1>
+<p class="sub">For the QA engineer. Version {{DATE}}. Everything here runs on the <b>staging</b> website with test data. Nothing is real: no real patient, no real money, no real WhatsApp message.</p>
+
+<div class="box">
+  <p><b>Website:</b> <code>{{SITE}}</code> (purple "STAGING" banner at the top)</p>
+  <p><b>Shared password</b> for every email login below: <span class="pw">{{PASSWORD}}</span></p>
+  <p><b>Phone logins:</b> every phone number in this document starts with <code>90000</code>, <code>90001</code>, <code>90003</code>, <code>90004</code> or <code>90006</code>. These are test numbers: no WhatsApp message is sent, and the 6-digit login code appears <b>on the screen</b> after you press "Send code".</p>
+  <p><b>Payments:</b> Razorpay is in test mode. In the Razorpay window choose <b>UPI</b> and enter <code>success@razorpay</code> to pay, or <code>failure@razorpay</code> to test a failed payment. No real money moves.</p>
+</div>
+
+<h2 class="keep">How to work through this plan</h2>
+<ol>
+  <li>Use a laptop with <b>Chrome</b>. For the patient and partner sections, also open the site in Chrome's phone view (right-click → Inspect → phone icon) or on your phone's browser.</li>
+  <li>Use a <b>separate Chrome profile or an Incognito window</b> for each login you keep open at the same time (for example hospital in one window, lab in another).</li>
+  <li>Do the modules in order the first time: later modules use what earlier ones created.</li>
+  <li>For every test: follow the steps, compare with <b>Expected</b>, tick <span class="cb"></span>Pass or <span class="cb"></span>Fail, and write what you saw if it failed. Take a screenshot of every failure.</li>
+  <li>Report each failure with the template at the end. One problem per report.</li>
+</ol>
+<div class="note"><b>Not tested on staging:</b> real WhatsApp delivery (messages, the WhatsApp bot, rating requests on WhatsApp) and the Android app (it is connected to the live system). Where a step would send a WhatsApp message, check instead that the screen says it was sent or queued; do not wait for a message.</div>
+
+<h3>Contents</h3>
+<ol class="toc">
+  <li>Logins</li><li>Test data you will use</li>
+  <li>A · Patient website and sign-in</li><li>B · Business sign-up, plans and payment</li>
+  <li>C · Staff roles and what each sees</li><li>D · OPD: arrival to prescription</li>
+  <li>E · Billing and collections</li><li>F · Appointments and doctor schedule</li>
+  <li>G · IPD: admission to discharge</li><li>H · In-house lab</li>
+  <li>I · Referral to another lab and the ledger</li><li>J · Diagnostic centre</li>
+  <li>K · Hospital pharmacy</li><li>L · Medical store and patient medicine orders</li>
+  <li>M · Ambulance</li><li>N · Patient records and links</li>
+  <li>O · Reviews and QR posters</li><li>P · Expired plan</li>
+  <li>Q · Care Partner Program</li><li>R · International patients</li>
+  <li>S · Sehatsandhi admin</li><li>Bug report template and sign-off</li>
+</ol>
+
+<h2>Logins</h2>
+<p>Email logins: open <code>{{SITE}}/business/login</code>, press <b>Password</b>, type the email and the shared password. The admin uses a different address (below).</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Who</th><th>Business</th><th>Sign in with</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Hospital owner</td><td>Sehatsandhi Training Hospital</td><td>Phone <code>90000 00077</code> (code on screen), or email <code>919000000077@wa.sehatsandhi.in</code></td><td>Sees every tab</td></tr>
+<tr><td>Doctor (General Medicine)</td><td>Training Hospital</td><td><code>qa-doctor@sehatsandhi.test</code></td><td>Dr. Rajesh Malhotra — writes prescriptions</td></tr>
+<tr><td>Pathologist (doctor)</td><td>Training Hospital</td><td><code>qa-pathologist@sehatsandhi.test</code></td><td>Dr. Kavita Sehgal — approves lab reports</td></tr>
+<tr><td>Nurse</td><td>Training Hospital</td><td><code>qa-nurse@sehatsandhi.test</code></td><td>Vitals, drug chart</td></tr>
+<tr><td>Reception</td><td>Training Hospital</td><td><code>qa-reception@sehatsandhi.test</code></td><td>Tokens, billing — no medical notes</td></tr>
+<tr><td>Pharmacist</td><td>Training Hospital</td><td><code>qa-pharmacist@sehatsandhi.test</code></td><td>Pharmacy</td></tr>
+<tr><td>Manager</td><td>Training Hospital</td><td><code>qa-manager@sehatsandhi.test</code></td><td>Runs the desk; cannot prescribe</td></tr>
+<tr><td>Lab technician</td><td>Training Hospital</td><td><code>qa-labtech@sehatsandhi.test</code></td><td>Sees only the Lab tab</td></tr>
+<tr><td>Pathology lab owner</td><td>QA City Path Lab</td><td><code>qa-pathlab@sehatsandhi.test</code></td><td>Receives referred tests</td></tr>
+<tr><td>Diagnostic centre owner</td><td>QA Scan &amp; Diagnostic Centre</td><td><code>qa-diagnostic@sehatsandhi.test</code></td><td>Imaging + its own OPD</td></tr>
+<tr><td>Medical store owner</td><td>QA Medical Store</td><td><code>qa-pharmacy@sehatsandhi.test</code></td><td>7 medicines in stock</td></tr>
+<tr><td>Ambulance owner</td><td>QA Ambulance Service</td><td><code>qa-ambulance@sehatsandhi.test</code></td><td>Receives trip requests</td></tr>
+<tr><td>Clinic owner (plan expired)</td><td>QA Expired Clinic</td><td><code>qa-expired@sehatsandhi.test</code></td><td>Plan ended 10 days ago</td></tr>
+<tr><td>Sehatsandhi admin</td><td>—</td><td><code>qa-admin@sehatsandhi.test</code> at <code>{{SITE}}/ng-ctrl-2026</code></td><td>Keep this address private</td></tr>
+<tr><td>Patients</td><td>—</td><td>Phone at <code>{{SITE}}/my</code> (code on screen)</td><td>See "Test data"</td></tr>
+<tr><td>Care Partners</td><td>—</td><td>Phone at <code>{{SITE}}/partner/login</code> (code on screen)</td><td>See module Q</td></tr>
+</tbody></table></div>
+
+<h2>Test data you will use</h2>
+<h3>Patients of Sehatsandhi Training Hospital</h3>
+<p>One phone number can hold a whole family. Patients sign in at <code>/my</code> with these numbers.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Phone</th><th>Patients on it</th><th>What they have</th></tr></thead>
+<tbody>
+<tr><td class="mono">90003 10001</td><td>Ramesh Kumar Sharma (58), Sunita Sharma (54)</td><td>Visits, prescriptions, lab reports, bills</td></tr>
+<tr><td class="mono">90003 10002</td><td>Harpreet Singh, Kuldeep Kaur, Jaskaran Singh (9)</td><td>A family of three</td></tr>
+<tr><td class="mono">90003 10006</td><td>Mohd. Irfan</td><td>Admitted (enteric fever), lab report</td></tr>
+<tr><td class="mono">90003 10010</td><td>Vikram Saini, Neelam Saini</td><td>Vikram admitted (appendicitis), operated</td></tr>
+<tr><td class="mono">90003 10011</td><td>Rajinder Pal</td><td>Admitted (unstable angina), ECG report</td></tr>
+<tr><td class="mono">90003 10007</td><td>Rekha Rani, Aarav Rani (2)</td><td>Rekha discharged after LSCS, discharge summary</td></tr>
+<tr><td class="mono">90003 10019</td><td>Om Prakash</td><td>Waiting in today's OPD queue</td></tr>
+<tr><td class="mono">90006 00001 – 90006 00099</td><td>Nobody yet</td><td>Use for new patients you register</td></tr>
+</tbody></table></div>
+<h3>Other test numbers</h3>
+<div class="tablewrap"><table>
+<thead><tr><th>Number</th><th>Use</th></tr></thead>
+<tbody>
+<tr><td class="mono">90007 00001 – 90007 00099</td><td>New businesses you register in module B (one number per business)</td></tr>
+<tr><td class="mono">90004 00001 – 90004 00009</td><td>Care Partners (module Q)</td></tr>
+</tbody></table></div>
+<h3>Emails for things you create</h3>
+<div class="tablewrap"><table>
+<thead><tr><th>For</th><th>Email to use</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Each new business (B2, B3, Q7, S2)</td><td>Your own inbox with a "+" alias: <code>yourname+qa1@gmail.com</code>, <code>yourname+qa2@gmail.com</code>, … — a different one each time</td><td>Sign-up sends a code to the email; every business needs its own email. All the aliases arrive in your normal inbox.</td></tr>
+<tr><td>Care Partner registration (Q1, number 90004 00001)</td><td><code>qa-partner1@sehatsandhi.test</code></td><td>Required, must not be used by another partner; it is not verified, so this made-up address works. (Partners 2–9 already use qa-partner2…9.)</td></tr>
+</tbody></table></div>
+<p>Area for everything: PIN code <code>135001</code> (Yamuna Nagar).</p>
+
+<h2>A · Patient website and sign-in</h2>
+<div class="test"><header><span class="id">A1</span><span class="name">Home page</span><span class="who">No login · phone view</span></header>
+<ol><li>Open <code>{{SITE}}</code>.</li><li>Look at the page top to bottom.</li></ol>
+<p class="expect"><b>Expected:</b> "Book on WhatsApp", an ambulance box that says to call 108, tiles for Doctors, Hospitals, Medicines, Lab Tests. Nothing about insurance.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">A2</span><span class="name">Find and book a doctor on the website</span><span class="who">Patient · phone view</span></header>
+<ol><li>Open <code>{{SITE}}/my/book</code>.</li><li>Choose a speciality (e.g. General Medicine), PIN <code>135001</code>, a weekday (doctors work Monday–Saturday) → "Show doctors and times".</li><li>Pick a time at Sehatsandhi Training Hospital.</li><li>Sign in with <code>90006 00001</code> — the code appears on screen.</li><li>Enter a name and age → confirm.</li></ol>
+<p class="expect"><b>Expected:</b> a confirmation with doctor, hospital, date and time, "arrive 10 minutes early". The booking appears for the hospital owner and doctor in <b>Appointments</b>.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">A3</span><span class="name">Doctor profile page</span><span class="who">No login</span></header>
+<ol><li>From the results in A2, open a doctor's profile (or search the doctor's name on the site).</li></ol>
+<p class="expect"><b>Expected:</b> name, speciality, clinic and fee, area served, reviews (or "No ratings yet"), and a Book button.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">A4</span><span class="name">Patient sign-in and family</span><span class="who">Patient</span></header>
+<ol><li>Open <code>{{SITE}}/my</code>, sign in with <code>90003 10001</code> (code on screen).</li><li>Open "My records".</li></ol>
+<p class="expect"><b>Expected:</b> both Ramesh and Sunita Sharma; their visits, prescriptions, lab reports and bills from Sehatsandhi Training Hospital.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">A5</span><span class="name">Wrong code and resend</span><span class="who">Patient</span></header>
+<ol><li>At <code>/my</code>, enter <code>90006 00002</code>, send code, type a wrong 6-digit code.</li><li>Press resend at once, then after 60 seconds.</li></ol>
+<p class="expect"><b>Expected:</b> a clear "wrong code" message; resend is refused for 60 seconds, then works.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>B · Business sign-up, plans and payment</h2>
+<div class="test"><header><span class="id">B1</span><span class="name">Pricing page</span><span class="who">No login</span></header>
+<ol><li>Open <code>{{SITE}}/business</code> and scroll to the prices.</li></ol>
+<p class="expect"><b>Expected:</b> plans by size (Clinic, Polyclinic, Multi-speciality, Hospital), labs, pharmacy; add-ons; the line "Start with a 1-month paid trial, then go yearly: 12 months for the price of 9". No 6-month option anywhere.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">B2</span><span class="name">Register a clinic on the paid trial</span><span class="who">New business</span></header>
+<ol><li>Open <code>{{SITE}}/business/register</code>. Type: Clinic.</li><li>Details: clinic name "QA New Clinic 1", phone <code>90007 00001</code>, email <code>yourname+qa1@gmail.com</code> (the code goes to your inbox) and a password; one doctor with a made-up registration number.</li><li>Review &amp; pay: choose <b>Paid trial (1 month)</b>. In "Partner ID" type <code>{{P6}}</code>.</li><li>Pay with Razorpay test UPI <code>success@razorpay</code>.</li></ol>
+<p class="expect"><b>Expected:</b> only "Paid trial (1 month)" and "Yearly (12 months)" offered; GST shown; payment succeeds; the dashboard opens with the listing active; a GST invoice is available under <b>Bills</b>.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">B3</span><span class="name">Add-ons and bundle discount</span><span class="who">New business</span></header>
+<ol><li>Start another registration (Hospital, phone <code>90007 00002</code>, email <code>yourname+qa2@gmail.com</code>), choose Yearly.</li><li>Tick 1, then 2, then 3 add-ons and watch the total. Stop before paying.</li></ol>
+<p class="expect"><b>Expected:</b> the total updates; 2 add-ons show a 10% bundle discount, 3 or more show 20%. The yearly price is 9 × the monthly price.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">B4</span><span class="name">Failed payment</span><span class="who">New business</span></header>
+<ol><li>In B3, pay with UPI <code>failure@razorpay</code>.</li></ol>
+<p class="expect"><b>Expected:</b> a clear "payment did not go through" message; you can try again; nothing is activated.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">B5</span><span class="name">Duplicate number or email</span><span class="who">New business</span></header>
+<ol><li>Try to register again with phone <code>90007 00001</code> (used in B2).</li></ol>
+<p class="expect"><b>Expected:</b> refused with "A business is already registered with the number…".</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>C · Staff roles and what each sees</h2>
+<p>Sign in as each Training Hospital login and note the menu on the left.</p>
+<div class="test"><header><span class="id">C1</span><span class="name">Menu per role</span><span class="who">All hospital logins</span></header>
+<ol><li>Sign in as each of: owner, doctor, nurse, reception, pharmacist, manager, lab technician.</li></ol>
+<p class="expect"><b>Expected:</b> Owner — every tab including Plan, Bills, WhatsApp, Website. Doctor — My practice, Today, Queue, Patients, Lab, Reports. Reception and nurse — Today, Queue, Appointments, Patients, Beds, Pharmacy, Lab, Collections (no Reports, no Plan). Manager — like reception plus Clinic &amp; team, Doctors; no Plan or WhatsApp. Lab technician — only Lab and My account.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">C2</span><span class="name">Reception cannot see medical notes</span><span class="who">qa-reception</span></header>
+<ol><li>Patients → search "Ramesh Kumar Sharma" → open.</li></ol>
+<p class="expect"><b>Expected:</b> registration details and Billing are visible; diagnosis, prescriptions and vitals numbers are not; there is no "Consult" button in Queue.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">C3</span><span class="name">Only a doctor can issue a prescription</span><span class="who">qa-manager, qa-nurse</span></header>
+<ol><li>Open Ramesh Kumar Sharma → Prescriptions → try "Write a prescription".</li></ol>
+<p class="expect"><b>Expected:</b> manager and nurse cannot issue a prescription (button missing or refused with a message).</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">C4</span><span class="name">Adding staff needs the emailed code</span><span class="who">Owner</span></header>
+<ol><li>Clinic &amp; team → Your team → Add person (any name, your own email).</li></ol>
+<p class="expect"><b>Expected:</b> the change asks for a code sent by email before it is saved.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>D · OPD: arrival to prescription</h2>
+<div class="test"><header><span class="id">D1</span><span class="name">Today screen</span><span class="who">Owner</span></header>
+<ol><li>Open Today.</li></ol>
+<p class="expect"><b>Expected:</b> cards for OPD queue, wards (beds), lab, pharmacy sales and money today; a warning about low deposits.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">D2</span><span class="name">Register a new patient and give a token with fee</span><span class="who">qa-reception</span></header>
+<ol><li>Queue → Give a token → Register new patient: name "QA Patient One", mobile <code>90006 00003</code>, age 40, gender, PIN 135001.</li><li>Choose Dr. Rajesh Malhotra, full fee, payment UPI → "Give token &amp; add fee".</li><li>Print the OPD slip.</li></ol>
+<p class="expect"><b>Expected:</b> a token number; the patient appears in the waiting line; the fee is on the patient's bill as paid; the slip opens for printing.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">D3</span><span class="name">Returning patient and family member</span><span class="who">qa-reception</span></header>
+<ol><li>Give a token: search <code>9000310002</code>.</li></ol>
+<p class="expect"><b>Expected:</b> the screen asks who has come (Harpreet, Kuldeep, Jaskaran) and shows "seen here before"; you can also add a new person on the same number.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">D4</span><span class="name">Discount needs a reason</span><span class="who">qa-reception</span></header>
+<ol><li>Give a token to another patient with "Discount" and leave the reason empty; then fill a reason.</li></ol>
+<p class="expect"><b>Expected:</b> refused without a reason; accepted with one.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">D5</span><span class="name">Vitals</span><span class="who">qa-nurse</span></header>
+<ol><li>Queue → "Record vitals" for QA Patient One: BP 130/85, pulse 80, temperature 37, SpO₂ 98, weight 70.</li><li>Look at the same token as reception.</li></ol>
+<p class="expect"><b>Expected:</b> saved; reception sees "✓ Vitals" but not the numbers.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">D6</span><span class="name">Consultation and prescription</span><span class="who">qa-doctor</span></header>
+<ol><li>Queue → Call next → Consult QA Patient One.</li><li>Write complaint, diagnosis, advice, follow-up date; Save &amp; finish.</li><li>Prescriptions → Write a prescription: two medicines (suggested from stock), dose, days, "Come back on". Issue it.</li><li>Try to edit the issued prescription.</li><li>"Send to patient" → Email.</li></ol>
+<p class="expect"><b>Expected:</b> a warning if no diagnosis; the prescription gets an RX number; it cannot be edited (only cancelled and replaced); the send shows as done; the prescription appears in the hospital pharmacy's "Prescriptions waiting" (module K).</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">D7</span><span class="name">Refer to another doctor in the hospital</span><span class="who">qa-doctor</span></header>
+<ol><li>On QA Patient One → "Refer to doctor" → Dr. Amit Chawla (Orthopaedics), his fee, add to today's queue.</li></ol>
+<p class="expect"><b>Expected:</b> the patient appears in Dr. Chawla's line; the referral fee is on the bill.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">D8</span><span class="name">Self check-in by QR</span><span class="who">Phone view</span></header>
+<ol><li>As owner: Clinic &amp; team → QR codes → Reception QR → "Try it" (or open its link on a phone).</li><li>Fill in a new patient with <code>90006 00004</code>.</li><li>Back in Queue (reception).</li></ol>
+<p class="expect"><b>Expected:</b> the patient shows under "Registered themselves at reception", ready for a token.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>E · Billing and collections</h2>
+<div class="test"><header><span class="id">E1</span><span class="name">Charges, payments and bill</span><span class="who">qa-reception</span></header>
+<ol><li>Open QA Patient One → Billing.</li><li>Add a charge: Procedure "Dressing", ₹300.</li><li>Record a payment of ₹300 split: ₹100 cash + ₹200 UPI.</li><li>Issue a bill. Send it to the patient by email and open the bill link.</li></ol>
+<p class="expect"><b>Expected:</b> Charged / Paid / Balance update correctly; the bill has a number; the link shows items, payments and "Fully paid"; its footer says "Keep it for your records" (no insurance wording).</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">E2</span><span class="name">Counter invoice from the price list</span><span class="who">Owner, then reception</span></header>
+<ol><li>Owner: add a price-list item (e.g. "ECG" ₹300).</li><li>Reception: New invoice for a patient, pick ECG, take payment.</li></ol>
+<p class="expect"><b>Expected:</b> a numbered bill and the payment in one step.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">E3</span><span class="name">Only owner/manager can change a payment</span><span class="who">qa-reception, then qa-manager</span></header>
+<ol><li>Try to edit or delete the payment from E1 as reception, then as manager.</li></ol>
+<p class="expect"><b>Expected:</b> reception cannot; manager can, and the change appears under Collections → "Payments changed or removed".</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">E4</span><span class="name">Collections tally</span><span class="who">Owner</span></header>
+<ol><li>Collections → today. Download CSV.</li></ol>
+<p class="expect"><b>Expected:</b> today's payments by person and method (cash, UPI, card), clinic and pharmacy; totals add up; CSV downloads.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">E5</span><span class="name">Owner reports</span><span class="who">Owner</span></header>
+<ol><li>Open Patient report, Doctors and Reports.</li></ol>
+<p class="expect"><b>Expected:</b> new vs returning patients, follow-ups, areas/PIN codes, by doctor; each doctor's patients, earnings and discounts. Numbers are not blank or NaN.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>F · Appointments and doctor schedule</h2>
+<div class="test"><header><span class="id">F1</span><span class="name">Book at the desk</span><span class="who">qa-reception</span></header>
+<ol><li>Appointments → Book an appointment for Om Prakash with Dr. Rajesh Malhotra next Monday.</li></ol>
+<p class="expect"><b>Expected:</b> only open times are offered; the booking appears in the list.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">F2</span><span class="name">Doctor leave blocks booking</span><span class="who">Owner</span></header>
+<ol><li>Schedule → mark Dr. Rajesh Malhotra on leave next Tuesday.</li><li>Try to book him on that day (F1 steps, and A2 on the website).</li></ol>
+<p class="expect"><b>Expected:</b> no times offered on the leave day; existing bookings that day are listed for rescheduling, not silently cancelled.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">F3</span><span class="name">Mark a booked patient as arrived</span><span class="who">qa-reception</span></header>
+<ol><li>Today → a booked patient → "Mark arrived".</li></ol>
+<p class="expect"><b>Expected:</b> the patient joins the queue. Note: this gives a token without adding the fee — add the fee from Billing.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>G · IPD: admission to discharge</h2>
+<div class="test"><header><span class="id">G1</span><span class="name">Beds</span><span class="who">Owner</span></header>
+<ol><li>Open Beds.</li></ol>
+<p class="expect"><b>Expected:</b> 4 wards, 18 beds; 5 occupied with patient name, day of stay and low-deposit warnings.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">G2</span><span class="name">Admit a patient</span><span class="who">qa-doctor</span></header>
+<ol><li>QA Patient One → Admissions → Admit: a free General Ward bed, attending doctor, reason, diagnosis, expected discharge.</li></ol>
+<p class="expect"><b>Expected:</b> an IP number; the bed shows occupied in Beds.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">G3</span><span class="name">Deposit, notes and drug chart</span><span class="who">qa-reception, qa-nurse, qa-doctor</span></header>
+<ol><li>Reception: Take deposit ₹5,000 → print receipt.</li><li>Doctor: Drug chart → order a medicine. Nurse: record a dose.</li><li>Nurse: add a ward note.</li></ol>
+<p class="expect"><b>Expected:</b> deposit shows Deposit / Used / Left; the dose is recorded with time and name; the note is saved.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">G4</span><span class="name">Medicines from the pharmacy to the stay</span><span class="who">qa-nurse, qa-pharmacist</span></header>
+<ol><li>Admission → Get medicines (ward request) for 2 items.</li><li>Pharmacist: Pharmacy → Ward requests → issue.</li></ol>
+<p class="expect"><b>Expected:</b> issued from the earliest-expiry batch; appears as a medicine charge on the stay's bill, not as a counter sale.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">G5</span><span class="name">Operation</span><span class="who">qa-doctor</span></header>
+<ol><li>Operations → Plan surgery: procedure, date, OT, surgeon. Then record the operation.</li></ol>
+<p class="expect"><b>Expected:</b> it shows on Today under upcoming surgeries (next 7 days) and in the patient's Operations.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">G6</span><span class="name">Bed charges, discharge and final bill</span><span class="who">qa-doctor, qa-reception</span></header>
+<ol><li>Reception: Billing → "Post bed charge".</li><li>Doctor: Discharge → write and issue the discharge summary; send it; open the link.</li><li>Reception: Issue a bill for the admission.</li></ol>
+<p class="expect"><b>Expected:</b> bed days charged at the bed's rate (part day = full day); the summary link opens on a phone; the deposit counts as paid on the final bill; the bed becomes free.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>H · In-house lab</h2>
+<div class="test"><header><span class="id">H1</span><span class="name">Doctor orders tests</span><span class="who">qa-doctor</span></header>
+<ol><li>QA Patient One → Lab tests → Order lab tests: CBC and a Diabetes package. Send to lab.</li></ol>
+<p class="expect"><b>Expected:</b> the order appears in the Lab tab; the charge is added to the patient's bill.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">H2</span><span class="name">Technician collects and enters results</span><span class="who">qa-labtech</span></header>
+<ol><li>Lab → the order → Sample collected.</li><li>Enter results; make one value clearly high.</li><li>Try to approve.</li></ol>
+<p class="expect"><b>Expected:</b> the high value is flagged High; the patient's last value is shown where there is one; the technician <b>cannot</b> approve.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">H3</span><span class="name">Pathologist approves; report reaches doctor and patient</span><span class="who">qa-pathologist, qa-doctor, patient</span></header>
+<ol><li>Pathologist: Approve &amp; send report.</li><li>Doctor: Today → "Reports ready".</li><li>Open the report link (patient side).</li></ol>
+<p class="expect"><b>Expected:</b> a numbered report; the doctor sees it under Reports ready; the link shows values with High/Low in words, signer name and qualification.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">H4</span><span class="name">Home collection and lab settings</span><span class="who">Owner</span></header>
+<ol><li>Lab → New order for a patient with Home collection (address, slot, collector).</li><li>Lab → Home collections; Lab → Settings (home fee, offer line).</li></ol>
+<p class="expect"><b>Expected:</b> the home fee is added; the visit is listed with a map link; settings save.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">H5</span><span class="name">Upload a report file</span><span class="who">Owner</span></header>
+<ol><li>Lab → Uploaded reports → upload a PDF or photo for a patient → send.</li></ol>
+<p class="expect"><b>Expected:</b> the file opens from its link exactly as uploaded.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>I · Referral to another lab and the ledger</h2>
+<p>Two windows: Training Hospital owner, and QA City Path Lab (<code>qa-pathlab@sehatsandhi.test</code>).</p>
+<div class="test"><header><span class="id">I1</span><span class="name">Agree partnership terms</span><span class="who">Hospital owner, lab owner</span></header>
+<ol><li>Hospital owner: Clinic &amp; team → Partner labs → propose terms to QA City Path Lab: B2B discount 10%, service fee 5%, monthly.</li><li>Lab owner: Lab &amp; team → Partner hospitals → accept.</li></ol>
+<p class="expect"><b>Expected:</b> both sides show the partnership as active with the agreed terms.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">I2</span><span class="name">Doctor sends a test to the other lab</span><span class="who">qa-doctor</span></header>
+<ol><li>Patient Anil Gupta → Lab tests → "Send to another lab" → QA City Path Lab → pick 2 tests at its prices → payer: <b>Hospital</b>.</li><li>Repeat for another patient with payer: <b>Patient</b>.</li></ol>
+<p class="expect"><b>Expected:</b> the hospital-paid test goes on the hospital bill; the patient-paid one does not. Both show as "sent" until the lab accepts.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">I3</span><span class="name">Lab accepts, reports; doctor receives</span><span class="who">Lab owner, qa-doctor</span></header>
+<ol><li>Lab owner: Lab → the referred orders → Accept (decline one with a reason to test that too).</li><li>Collect, enter results, Approve &amp; send.</li><li>Doctor (hospital): Today → Reports ready; the patient's Lab tests.</li></ol>
+<p class="expect"><b>Expected:</b> the patient appears in the lab's patient list; the doctor is told about the decline with its reason; the signed report appears for the doctor at the hospital.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">I4</span><span class="name">Ledger and statement</span><span class="who">Hospital owner, lab owner</span></header>
+<ol><li>Both: open the partnership's ledger.</li><li>Make a statement; the side that receives the money marks it paid with a reference.</li></ol>
+<p class="expect"><b>Expected:</b> one line per signed report: hospital-paid test at the price less 10%; patient-paid test with a 5% fee owed by the lab; the statement nets them; "paid" shows the reference. No money is ever shown as going to a doctor.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>J · Diagnostic centre</h2>
+<div class="test"><header><span class="id">J1</span><span class="name">Imaging report</span><span class="who">qa-diagnostic</span></header>
+<ol><li>Lab → New order for a new patient (<code>90006 00005</code>): an X-ray or ultrasound.</li><li>Enter the report using the text template; approve and send.</li></ol>
+<p class="expect"><b>Expected:</b> imaging uses free text (findings, impression); the link shows the report.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">J2</span><span class="name">OPD at a diagnostic centre</span><span class="who">qa-diagnostic</span></header>
+<ol><li>Check the Queue and Patients tabs; give a token.</li></ol>
+<p class="expect"><b>Expected:</b> a diagnostic centre has an OPD (queue, visits); a pathology-only lab (QA City Path Lab) does not.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>K · Hospital pharmacy</h2>
+<div class="test"><header><span class="id">K1</span><span class="name">Dispense a waiting prescription</span><span class="who">qa-pharmacist</span></header>
+<ol><li>Pharmacy → Prescriptions waiting → the prescription from D6 → Dispense.</li><li>Try to change a price; give a discount without and with a reason; take payment.</li></ol>
+<p class="expect"><b>Expected:</b> price comes from the batch and cannot be typed; discount needs a reason; the bill is a GST tax invoice (the hospital pharmacy has a GSTIN) and can be printed; the prescription leaves the waiting list.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">K2</span><span class="name">Stock, purchase and alerts</span><span class="who">qa-pharmacist</span></header>
+<ol><li>Pharmacy → Purchases: add a purchase (batch, expiry, MRP).</li><li>Check Stock, the low-stock and expiring lists, Stock report.</li></ol>
+<p class="expect"><b>Expected:</b> stock increases; "Cyclopam" shows as expiring soon and "Levocet M" as low.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>L · Medical store and patient medicine orders</h2>
+<div class="test"><header><span class="id">L1</span><span class="name">Patient orders medicines</span><span class="who">Patient 90003 10001</span></header>
+<ol><li>At <code>/my</code> → Order medicines: type 2 medicine names (or attach a prescription photo), address with PIN 135001.</li></ol>
+<p class="expect"><b>Expected:</b> the order is placed and waits for a pharmacy; a tracking link is shown.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">L2</span><span class="name">Store accepts and prices; patient approves</span><span class="who">qa-pharmacy, patient</span></header>
+<ol><li>Store owner: Orders → accept within 30 minutes → add prices.</li><li>Patient: open the order link → approve.</li><li>Store: Packed → Out for delivery → Delivered.</li></ol>
+<p class="expect"><b>Expected:</b> nothing is packed before the patient approves the total; each status shows on the patient's link.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">L3</span><span class="name">Counter sale and stock</span><span class="who">qa-pharmacy</span></header>
+<ol><li>Stock &amp; bills → New bill for a walk-in: Dolo 650 × 10; pay cash.</li></ol>
+<p class="expect"><b>Expected:</b> stock reduces; without a GSTIN the bill prints as a plain bill at MRP.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>M · Ambulance</h2>
+<div class="test"><header><span class="id">M1</span><span class="name">Request and accept a trip</span><span class="who">Patient, qa-ambulance</span></header>
+<ol><li>Patient at <code>/my</code> → Ambulance → "booking" (not emergency) → pickup address in 135001.</li><li>Ambulance owner: Trips → accept → update the trip until completed.</li></ol>
+<p class="expect"><b>Expected:</b> the page reminds the patient to call 108 first in an emergency; the request reaches QA Ambulance Service; the patient's link shows each status.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>N · Patient records and links</h2>
+<div class="test"><header><span class="id">N1</span><span class="name">Every document link opens on a phone</span><span class="who">Patient 90003 10001 · phone view</span></header>
+<ol><li>My records → open a prescription, a bill, a lab report; for 90003 10007 a discharge summary.</li></ol>
+<p class="expect"><b>Expected:</b> each opens without a login, readable on a phone, with the hospital's name; nothing shows another patient's data.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">N2</span><span class="name">Chat with the hospital</span><span class="who">Patient, owner</span></header>
+<ol><li>Patient: My records → chat with Sehatsandhi Training Hospital → send a message.</li><li>Owner: Messages → reply.</li></ol>
+<p class="expect"><b>Expected:</b> both sides see the conversation.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">N3</span><span class="name">STOP messages for one patient</span><span class="who">qa-reception</span></header>
+<ol><li>Open a patient → "Stop for this patient".</li></ol>
+<p class="expect"><b>Expected:</b> the patient is marked as not receiving WhatsApp updates from this clinic.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>O · Reviews and QR posters</h2>
+<div class="test"><header><span class="id">O1</span><span class="name">QR posters</span><span class="who">Owner</span></header>
+<ol><li>Clinic &amp; team → QR codes: open Booking, Reception and Review posters; Print poster; Download QR image.</li></ol>
+<p class="expect"><b>Expected:</b> three posters with the clinic's code (SS-…); print view is A4.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">O2</span><span class="name">Patient rates a visit</span><span class="who">Patient who booked in A2</span></header>
+<ol><li>After the booking time has passed (or use an earlier completed booking), at <code>/my</code> → Rate → give stars and words.</li><li>Owner: Today → Patient reviews; the doctor's public profile.</li></ol>
+<p class="expect"><b>Expected:</b> one rating per booking; it shows on the profile; the clinic cannot edit or delete it.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>P · Expired plan</h2>
+<div class="test"><header><span class="id">P1</span><span class="name">What an expired clinic sees</span><span class="who">qa-expired</span></header>
+<ol><li>Sign in; look at the menu and the Plan tab.</li></ol>
+<p class="expect"><b>Expected:</b> Patients and Queue are not available (paid modules off since the term ended); Plan shows the ended term and a renew option. Write down exactly what the screen says.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">P2</span><span class="name">Renew</span><span class="who">qa-expired</span></header>
+<ol><li>Plan → renew Yearly → pay with <code>success@razorpay</code>.</li></ol>
+<p class="expect"><b>Expected:</b> payment succeeds; a GST invoice; Patients and Queue come back; the new end date is 12 months away.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>Q · Care Partner Program</h2>
+<p>Sign in at <code>{{SITE}}/partner/login</code> with the number shown; the code appears on screen. Each number is already at a different stage.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Number</th><th>Stage</th><th>Partner ID</th></tr></thead>
+<tbody>
+<tr><td class="mono">90004 00001</td><td>Not registered</td><td>—</td></tr>
+<tr><td class="mono">90004 00002</td><td>Registered, nothing read</td><td>—</td></tr>
+<tr><td class="mono">90004 00003</td><td>All modules read — final exam open</td><td>—</td></tr>
+<tr><td class="mono">90004 00004</td><td>Exam passed — pay the fee</td><td>—</td></tr>
+<tr><td class="mono">90004 00005</td><td>Fee paid — accept the agreement</td><td>{{P5}}</td></tr>
+<tr><td class="mono">90004 00006</td><td>Active</td><td>{{P6}}</td></tr>
+<tr><td class="mono">90004 00007</td><td>Active, renewal due in 10 days</td><td>{{P7}}</td></tr>
+<tr><td class="mono">90004 00008</td><td>Expired 5 days ago</td><td>{{P8}}</td></tr>
+<tr><td class="mono">90004 00009</td><td>Paused (no paying business in 90 days)</td><td>{{P9}}</td></tr>
+</tbody></table></div>
+
+<div class="test"><header><span class="id">Q1</span><span class="name">Register</span><span class="who">90004 00001</span></header>
+<ol><li>Sign in → fill the form without an email; then with <code>qa-partner1@sehatsandhi.test</code>; tick both boxes.</li><li>Try registering 90004 00002's email (<code>qa-partner2@sehatsandhi.test</code>) — it must be refused.</li></ol>
+<p class="expect"><b>Expected:</b> email is required; an email used by another partner is refused; registration opens the Learn page with 20 modules.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">Q2</span><span class="name">Read modules; exam stays closed</span><span class="who">90004 00002</span></header>
+<ol><li>Open module 1's PDF, wait a minute, mark it read. Switch language to Hindi and open a PDF.</li><li>Try to open the final exam.</li></ol>
+<p class="expect"><b>Expected:</b> PDFs open in English and Hindi with screenshots; the module ticks as read; there is no quiz per module; the exam says it opens when every module is read.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">Q3</span><span class="name">Final exam</span><span class="who">90004 00003</span></header>
+<ol><li>Take the final exam. Answer some questions wrong on purpose (including a rules question about cash or promises).</li></ol>
+<p class="expect"><b>Expected:</b> 40 questions, each 4 options, tap only. If a rules question is wrong you fail even above 80%, the result names modules to re-read, and you must wait 48 hours to retry.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">Q4</span><span class="name">Pay the certification fee</span><span class="who">90004 00004</span></header>
+<ol><li>"Pay ₹118" → UPI <code>success@razorpay</code>.</li></ol>
+<p class="expect"><b>Expected:</b> fee shown as ₹100 + GST (₹118); a Partner ID (SP-XXXXXX) is issued; a GST invoice is on the dashboard; next step is the agreement.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">Q5</span><span class="name">Accept the agreement</span><span class="who">90004 00005</span></header>
+<ol><li>Agreement → open the 5 documents (English and Hindi) → accept with the code shown on screen.</li></ol>
+<p class="expect"><b>Expected:</b> status becomes Active; badge with QR appears on the dashboard.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">Q6</span><span class="name">Active partner: badge, verify, reserve a doctor, KYC, ticket</span><span class="who">90004 00006</span></header>
+<ol><li>Download the badge. Open <code>{{SITE}}/verify/{{P6}}</code> in another window.</li><li>Reserve a doctor: name and a test number <code>90007 00010</code>.</li><li>Try to reserve <code>90000 00077</code> (the hospital's number).</li><li>Money: add a made-up PAN and bank account. Tickets: open a ticket.</li></ol>
+<p class="expect"><b>Expected:</b> verify page shows name, city, Active; the reservation shows 90 days; the hospital's number cannot be reserved; KYC shows only last 4 digits; the ticket is listed. "Businesses you introduced" includes QA New Clinic 1 (from B2) as <b>Paid trial · ends …</b>.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">Q7</span><span class="name">Doctor confirms the partner at sign-up</span><span class="who">New business + partner</span></header>
+<ol><li>Register a business with phone <code>90007 00010</code> (reserved in Q6) and email <code>yourname+qa10@gmail.com</code>.</li></ol>
+<p class="expect"><b>Expected:</b> during sign-up the business is asked "Did QA Partner Active from Yamuna Nagar introduce Sehatsandhi to you?" — Yes links it to the partner.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">Q8</span><span class="name">Renewal</span><span class="who">90004 00007</span></header>
+<ol><li>Dashboard → Renew now → refresher quiz (10 questions) → pay ₹118.</li></ol>
+<p class="expect"><b>Expected:</b> payment is refused until the refresher is passed; after paying, the same Partner ID is valid 12 more months.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">Q9</span><span class="name">Expired and paused partners</span><span class="who">90004 00008, 90004 00009</span></header>
+<ol><li>00008: look at the banner; try to reserve a doctor; open <code>/verify/{{P8}}</code>.</li><li>00009: follow "Take the refresher quiz" and pass it.</li></ol>
+<p class="expect"><b>Expected:</b> expired — "renew by …", cannot reserve, verify shows Expired. Paused — passing the refresher makes it Active again.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">Q10</span><span class="name">Help Center</span><span class="who">Any partner</span></header>
+<ol><li>Help → search "fee", "renew", "kitni kamai", "paused".</li></ol>
+<p class="expect"><b>Expected:</b> relevant answers; fee answer says ₹100 + GST; nothing promises income; no phone number shown.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>R · International patients</h2>
+<div class="test"><header><span class="id">R1</span><span class="name">Hospital applies</span><span class="who">Hospital owner</span></header>
+<ol><li>International tab: fill Your hospital, upload sample documents and 5 photos, add 2 procedure prices, accept the agreement, submit.</li></ol>
+<p class="expect"><b>Expected:</b> each section saves; status moves to Submitted.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">R2</span><span class="name">Admin reviews and lists</span><span class="who">qa-admin</span></header>
+<ol><li>Admin → International: verify documents, check the media, list the hospital. Try listing before verifying.</li></ol>
+<p class="expect"><b>Expected:</b> cannot list until documents are verified and the agreement accepted; once listed it appears on <code>/international/compare</code>.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">R3</span><span class="name">Patient asks for a quote; hospital answers; patient tracks</span><span class="who">No login, admin, hospital owner</span></header>
+<ol><li>Open <code>/international/quote</code>: phone <code>+91 90006 00010</code>, procedure, both ticks → submit.</li><li>Admin sends it to Sehatsandhi Training Hospital.</li><li>Hospital: International → Patient requests → answer with opinion, plan, price.</li><li>Admin adds travel and shares; open the tracking link.</li></ol>
+<p class="expect"><b>Expected:</b> the hospital never sees the patient's phone or email; the quote shows hospital price, Sehatsandhi fee (10%), and travel and stay separately.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>S · Sehatsandhi admin</h2>
+<div class="test"><header><span class="id">S1</span><span class="name">Admin sign-in and tabs</span><span class="who">qa-admin</span></header>
+<ol><li>Sign in at <code>{{SITE}}/ng-ctrl-2026</code>. Open each tab once.</li></ol>
+<p class="expect"><b>Expected:</b> every tab loads without errors: pending listings, doctors, plans and pricing, coupons, reports, insights, GST, partners, International, Care Partners, team.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">S2</span><span class="name">Coupon</span><span class="who">qa-admin, new business</span></header>
+<ol><li>Create a 10% coupon. Use it in a new registration (phone <code>90007 00003</code>, email <code>yourname+qa3@gmail.com</code>).</li></ol>
+<p class="expect"><b>Expected:</b> the total drops by 10% before GST; the invoice shows the coupon.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">S3</span><span class="name">Care Partners admin</span><span class="who">qa-admin</span></header>
+<ol><li>Care Partners → Partners, Modules, Questions, Contracts, Settings, Payouts, Tickets (answer the ticket from Q6).</li></ol>
+<p class="expect"><b>Expected:</b> all 9 QA partners listed with the right stage; the ticket reply shows on the partner's Tickets page.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<div class="test"><header><span class="id">S4</span><span class="name">GST invoices and export</span><span class="who">qa-admin</span></header>
+<ol><li>GST → find the invoices from B2, P2 and Q4; export.</li></ol>
+<p class="expect"><b>Expected:</b> each payment has one invoice with CGST/SGST (Haryana) and the right total; the export downloads.</p>
+<div class="result"><span><span class="cb"></span>Pass</span><span><span class="cb"></span>Fail</span><span class="line"></span></div></div>
+
+<h2>Bug report template and sign-off</h2>
+<div class="box">
+<p><b>Copy this for every failure:</b></p>
+<p>Test ID: ______ &nbsp; Login used: ______________________ &nbsp; Date/time: ______________</p>
+<p>What I did (steps): ____________________________________________________________</p>
+<p>What I expected: ______________________________________________________________</p>
+<p>What happened (exact message on screen): _______________________________________</p>
+<p>Screenshot attached: ☐ yes &nbsp;&nbsp; Severity: ☐ blocks work &nbsp; ☐ wrong result &nbsp; ☐ cosmetic</p>
+</div>
+<div class="tablewrap"><table>
+<thead><tr><th>Module</th><th>Tests</th><th>Passed</th><th>Failed</th><th>Tested by / date</th></tr></thead>
+<tbody>
+<tr><td>A Patient website</td><td>5</td><td></td><td></td><td></td></tr>
+<tr><td>B Sign-up and plans</td><td>5</td><td></td><td></td><td></td></tr>
+<tr><td>C Roles</td><td>4</td><td></td><td></td><td></td></tr>
+<tr><td>D OPD</td><td>8</td><td></td><td></td><td></td></tr>
+<tr><td>E Billing</td><td>5</td><td></td><td></td><td></td></tr>
+<tr><td>F Appointments</td><td>3</td><td></td><td></td><td></td></tr>
+<tr><td>G IPD</td><td>6</td><td></td><td></td><td></td></tr>
+<tr><td>H In-house lab</td><td>5</td><td></td><td></td><td></td></tr>
+<tr><td>I Referral and ledger</td><td>4</td><td></td><td></td><td></td></tr>
+<tr><td>J Diagnostic centre</td><td>2</td><td></td><td></td><td></td></tr>
+<tr><td>K Hospital pharmacy</td><td>2</td><td></td><td></td><td></td></tr>
+<tr><td>L Medical store</td><td>3</td><td></td><td></td><td></td></tr>
+<tr><td>M Ambulance</td><td>1</td><td></td><td></td><td></td></tr>
+<tr><td>N Patient records</td><td>3</td><td></td><td></td><td></td></tr>
+<tr><td>O Reviews and QR</td><td>2</td><td></td><td></td><td></td></tr>
+<tr><td>P Expired plan</td><td>2</td><td></td><td></td><td></td></tr>
+<tr><td>Q Care Partners</td><td>10</td><td></td><td></td><td></td></tr>
+<tr><td>R International</td><td>3</td><td></td><td></td><td></td></tr>
+<tr><td>S Admin</td><td>4</td><td></td><td></td><td></td></tr>
+<tr><td><b>Total</b></td><td><b>77</b></td><td></td><td></td><td></td></tr>
+</tbody></table></div>
+<p>Signed off by: ______________________ &nbsp;&nbsp; Date: ______________</p>
+<footer>If the test data gets used up or mixed up, ask for it to be reset (scripts/seed-staging-qa.mjs). Staging only — never use these logins or steps on the live website.</footer>
+</div>

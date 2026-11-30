@@ -36,7 +36,7 @@ function Help() {
       .then(([f, s, v]) => { setFaqs(f.filter(x => x.is_active)); setSyn(s); setVars(v) }, () => setFaqs([]))
   }, [])
   const hits = useMemo(() => (faqs && q.trim() ? searchFaq(q, faqs, syn) : null), [q, faqs, syn])
-  const email = vars.contact_email || 'contact@sehatsandhi.com'
+  const email = vars.contact_email || 'partners@sehatsandhi.com'
   const sla = vars.ticket_sla_hours || '48'
 
   if (!faqs) return <p className="text-gray-400">{tx('Loading…', 'लोड हो रहा है…')}</p>

@@ -22,6 +22,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { sendTemplate } from '../_shared/whatsapp.ts'
+import { isTestNumber } from '../_shared/testNumbers.ts'
 
 const CODE_TTL_MINUTES = 10
 const MAX_ATTEMPTS = 5
@@ -97,6 +98,8 @@ Deno.serve(async (req) => {
       phone, code_hash: await sha256Hex(code),
       expires_at: new Date(Date.now() + CODE_TTL_MINUTES * 60_000).toISOString(),
     })
+    // Sandbox QA test numbers: nothing is sent, the code goes to the screen.
+    if (isTestNumber(phone)) return json({ ok: true, devCode: code, delivered: false })
     const sent = await sendCode(phone, code)
     if (!sent && Deno.env.get('PARTNER_OTP_ECHO') === 'true') return json({ ok: true, devCode: code, delivered: false })
     if (sent === null) return json({ error: 'DELIVERY_UNAVAILABLE', message: 'Sign-in codes cannot be sent just now. Please use WhatsApp to message us meanwhile.' }, 502)

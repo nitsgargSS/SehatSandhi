@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { BadgeCheck, CheckCircle2, Download, FileText, ShieldAlert } from 'lucide-react'
 import PartnerShell, { usePartnerMe, useTx } from './PartnerShell'
 import {
-  acceptContracts, careFileUrl, careSettings, createTicket, myFeeInvoices, myTickets, type FeeInvoice, partnerFeeOrder, pendingContracts,
+  acceptContracts, careFileUrl, careSettings, usePartnerEmail, createTicket, myFeeInvoices, myTickets, type FeeInvoice, partnerFeeOrder, pendingContracts,
   replyTicket, requestPartnerCode, ticketMessages, verifyPartner, whenIST, STATUS_LABEL, TICKET_CATEGORY,
   addLead, myLeads, releaseLead, setPartnerEmail, type CareLeads, myMoney, submitKyc, type MyMoney,
   type CareContract, type CareTicket, type TicketCategory, type TicketMessage, type VerifiedPartner,
@@ -422,6 +422,7 @@ export function VerifyPartnerPage() {
 
 function Verify() {
   const { tx } = useTx()
+  const partnerEmail = usePartnerEmail()
   const { code = '' } = useParams()
   const [v, setV] = useState<VerifiedPartner | null | undefined>(undefined)
   useEffect(() => { verifyPartner(code).then(setV, () => setV(null)) }, [code])
@@ -430,7 +431,7 @@ function Verify() {
     <div className="card border-2 border-red-300 flex gap-3 items-start">
       <ShieldAlert className="w-8 h-8 text-red-600 shrink-0" />
       <div><p className="font-bold text-red-700">{tx('Not a Sehatsandhi partner', 'सेहतसंधि पार्टनर नहीं')}</p>
-        <p className="text-sm text-gray-700">{tx(`No partner has the ID "${code}". Please do not share any details or pay anyone. Write to contact@sehatsandhi.com.`, `"${code}" ID वाला कोई पार्टनर नहीं है। कृपया कोई जानकारी साझा न करें और किसी को भुगतान न करें। contact@sehatsandhi.com पर लिखें।`)}</p></div>
+        <p className="text-sm text-gray-700">{tx(`No partner has the ID "${code}". Please do not share any details or pay anyone. Write to ${partnerEmail}.`, `"${code}" ID वाला कोई पार्टनर नहीं है। कृपया कोई जानकारी साझा न करें और किसी को भुगतान न करें। ${partnerEmail} पर लिखें।`)}</p></div>
     </div>
   )
   const good = v.status === 'active' || v.status === 'certified'

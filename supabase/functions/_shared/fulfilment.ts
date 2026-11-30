@@ -15,6 +15,9 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { ADMIN_EMAIL, esc, layout, sendEmail } from './email.ts'
 
+// 0343: replies to partner emails go to the partner inbox (partner_contact_email).
+const PARTNER_REPLY_TO = Deno.env.get('PARTNER_REPLY_TO') ?? 'partners@sehatsandhi.com'
+
 export interface FulfilResult {
   ok: boolean
   alreadyPaid: boolean
@@ -90,6 +93,7 @@ export async function fulfilPayment(
       const until = r.valid_until ? new Date(r.valid_until).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
       await sendEmail({
         to: r.email, toName: r.name, subject: `Your Sehatsandhi Partner ID ${r.partner_code} is renewed`,
+        replyTo: PARTNER_REPLY_TO, replyToName: 'Sehatsandhi Partners',
         html: layout('Partner ID renewed', `<p>Namaste ${esc(r.name ?? '')},</p>
 <p>Thank you. Your Partner ID <b>${esc(r.partner_code ?? '')}</b> is renewed and now valid until <b>${esc(until)}</b>.</p>
 ${r.invoice_token ? `<p>Your tax invoice ${esc(r.invoice_number ?? '')}: <a href="${site}/invoice/${r.invoice_token}">${site}/invoice/${r.invoice_token}</a></p>` : ''}
@@ -99,6 +103,7 @@ ${r.invoice_token ? `<p>Your tax invoice ${esc(r.invoice_number ?? '')}: <a href
       const site = (Deno.env.get('SITE_URL') ?? 'https://www.sehatsandhi.com').replace(/\/$/, '')
       await sendEmail({
         to: r.email, toName: r.name, subject: `Your Sehatsandhi Partner ID ${r.partner_code}`,
+        replyTo: PARTNER_REPLY_TO, replyToName: 'Sehatsandhi Partners',
         html: layout('Welcome, Care Partner', `<p>Namaste ${esc(r.name ?? '')},</p>
 <p>Your certification fee is received. Your Partner ID is <b>${esc(r.partner_code ?? '')}</b>.</p>
 <p>Next: read and accept the Partner Agreement to activate it: <a href="${site}/partner/agreement">${site}/partner/agreement</a></p>

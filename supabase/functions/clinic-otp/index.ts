@@ -26,6 +26,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { sendTemplate } from '../_shared/whatsapp.ts'
 import { ensureLoginFor } from '../_shared/loginAccount.ts'
+import { isTestNumber } from '../_shared/testNumbers.ts'
 
 const CODE_TTL_MINUTES = 10
 const MAX_ATTEMPTS = 5
@@ -147,6 +148,9 @@ Deno.serve(async (req) => {
         ? (match as { id: string }).id : null,
       expires_at: new Date(Date.now() + CODE_TTL_MINUTES * 60_000).toISOString(),
     })
+
+    // Sandbox QA test numbers: nothing is sent, the code goes to the screen.
+    if (isTestNumber(phone)) return json({ ...sameAnswer, devCode: code, delivered: false })
 
     const result = await sendCode(phone, code)
 

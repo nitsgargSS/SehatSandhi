@@ -76,6 +76,13 @@ export const careSettings = () => {
   settingsP ??= Promise.resolve(supabase.rpc('sehat_care_settings')).then(({ data }) => (data ?? {}) as Record<string, string>, () => ({}))
   return settingsP
 }
+/** 0343: the one address partners write to (partner_contact_email). */
+export const PARTNER_EMAIL_FALLBACK = 'partners@sehatsandhi.com'
+export function usePartnerEmail(): string {
+  const [e, setE] = useState(PARTNER_EMAIL_FALLBACK)
+  useEffect(() => { careSettings().then(s => { if (s.contact_email) setE(s.contact_email) }) }, [])
+  return e
+}
 /** Fill {{variables}} in FAQ answers and page text from the live settings. */
 export const fillVars = (text: string, vars: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? `{{${k}}}`)
