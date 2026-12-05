@@ -23,7 +23,7 @@ export const HEAD_LABELS: Record<ChargeCategory | 'pharmacy', string> = {
 }
 
 /** 0301: one part of a bill's payment — a bill can be paid in several (half UPI, half cash). */
-export interface SplitPayment<M extends string = string> { amount: number; method: M; reference?: string }
+export interface SplitPayment<M extends string = string> { amount: number; method: M; reference?: string; /** 0347: take whatever the bill really comes to. */ full?: boolean }
 
 export type PaymentMethod =
   | 'cash' | 'upi' | 'credit_card' | 'debit_card' | 'card' | 'netbanking' | 'cheque' | 'insurance' | 'other'

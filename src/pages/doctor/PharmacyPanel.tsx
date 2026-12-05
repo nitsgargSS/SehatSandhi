@@ -254,7 +254,9 @@ function SellSection({ businessId, stock, onSold, gst, goStock, canManage }: {
         customerPhone: mode === 'walkin' ? walkPhone : undefined,
         prescriptionId: rxId,
         discountPct: discount, discountReason: reason,
-        payments: toPayments(pays),
+        // 0347: one payment that still follows the estimate means "the whole bill" — the estimate can be
+        // above the real total when a medicine has batches at different MRPs, so the database settles it.
+        payments: toPayments(pays).map(x => pays.length === 1 && estimate > 0 && x.amount === estimate ? { ...x, full: true } : x),
       })
       printBill(id)
       reset(); onSold(); reloadWaiting()
