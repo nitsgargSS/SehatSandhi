@@ -1807,6 +1807,26 @@ if (!skip()) {
   })
 }
 
+// 0350 — the package a business paid for is kept.
+sec('packages')
+if (!skip()) {
+  await inRollback(async () => {
+    const id = (await db.query(`insert into businesses (name, vertical, status, phone) values ('[TEST] package kept', 'clinic', 'active', '9000077711') returning id`)).rows[0].id
+    const pay = (await db.query(`insert into payments (business_id, amount, type, status, period_months, term_start, term_end, plan_tier, plan_addons)
+      values ($1, 1, 'listing', 'paid', 1, (now() at time zone 'Asia/Kolkata')::date, (now() at time zone 'Asia/Kolkata')::date + 30, 'pkg_clinic_plus', array['ipd','pathology']) returning id`, [id])).rows[0].id
+    await db.query(`select sehat_fulfil_plan_addons($1)`, [pay])
+    const b = (await db.query(`select plan_package, ipd_module, pharmacy_module, lab_module, 'pathology' = any(lab_categories) path from businesses where id = $1`, [id])).rows[0]
+    expectEq('a paid Clinic Plus is remembered, with IPD, pharmacy and pathology on', [b.plan_package, b.ipd_module, b.pharmacy_module, b.lab_module, b.path], ['clinic_plus', true, true, true, true])
+    // Five doctors would have made a plain count read "Hospital"; the saved package keeps it Clinic Plus.
+    const q = (await db.query(`select sehat_plan_quote($1, 1, null, null, 5, 0, 10) q`, [id])).rows[0].q
+    expectEq('renewal with five doctors stays Clinic Plus (₹3,500 + ₹500)', [q.package, Number(q.monthly)], ['pkg_clinic_plus', 4000])
+    const lg = (await db.query(`select id from businesses where pricing_model = 'legacy' limit 1`)).rows[0].id
+    const pay2 = (await db.query(`insert into payments (business_id, amount, type, status, period_months, term_start, term_end, plan_tier, plan_addons)
+      values ($1, 1, 'listing', 'paid', 1, current_date, current_date + 30, 'pkg_hospital', array[]::text[]) returning id`, [lg])).rows[0].id
+    await db.query(`select sehat_fulfil_plan_addons($1)`, [pay2])
+    expectEq('an old-price-list business is not given a package', (await db.query(`select plan_package from businesses where id = $1`, [lg])).rows[0].plan_package, null)
+  })
+}
 sec('plans')
 // 0279 — going live: a paying customer keeps its plan until a month's notice has run.
 if (!skip()) {
