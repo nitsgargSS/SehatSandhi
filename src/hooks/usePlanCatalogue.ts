@@ -23,7 +23,10 @@ export interface PlanSettings {
 
 export interface PlanTier {
   code: string
-  family: 'core' | 'lab_pathology' | 'lab_diagnostic' | 'lab_both' | 'pharmacy'
+  family: 'core' | 'lab_pathology' | 'lab_diagnostic' | 'lab_both' | 'pharmacy' | 'marketing' | 'package'
+  /** 0348: what a package includes, and its beds. */
+  includes?: string[]
+  beds_included?: number | null
   label: string
   max_doctors: number
   staff_included: number
@@ -37,6 +40,10 @@ export interface PlanAddon {
   description: string | null
   monthly_price: number
   logins_included: number
+  /** 0348: the price and logins as an extra on a package; null price = not one. */
+  price_pkg?: number | null
+  logins_pkg?: number
+  pkg_only?: boolean
 }
 
 export interface PlanCatalogue {
@@ -60,7 +67,10 @@ export function usePlanCatalogue(): PlanCatalogue | null {
       supabase.from('plan_addons').select('*').eq('is_enabled', true).order('sort_order'),
     ]).then(([s, t, a]) => {
       if (!live || s.error || t.error || a.error || !s.data) return
-      setCat({ settings: s.data as PlanSettings, tiers: (t.data ?? []) as PlanTier[], addons: (a.data ?? []) as PlanAddon[] })
+      // 0348: the packages are shown by their own pages; the old pages list only the old rows.
+      setCat({ settings: s.data as PlanSettings,
+        tiers: ((t.data ?? []) as PlanTier[]).filter(x => x.family !== 'package'),
+        addons: ((a.data ?? []) as PlanAddon[]).filter(x => !x.pkg_only) })
     }, () => {})
     return () => { live = false }
   }, [])

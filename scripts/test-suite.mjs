@@ -1677,7 +1677,8 @@ if (!skip()) {
 // 0272–0275 — plans by doctors, paid add-ons, and the switch that puts them live.
 sec('plans')
 if (!skip()) {
-  const q = async (...args) => (await raw(`select sehat_plan_quote(null, $1, $2::text[], $3, $4, $5, $6, $7) q`, args))[0].q
+  // 0348: this section tests the OLD price list, which existing businesses keep — so it asks the legacy quote.
+  const q = async (...args) => (await raw(`select sehat_plan_quote_legacy(null, $1, $2::text[], $3, $4, $5, $6, $7) q`, args))[0].q
   let r = await q(1, ['pharmacy'], 'clinic', 2, 3, 0, null)
   expectEq('2 doctors and the pharmacy: Clinic ₹2,000 + ₹1,000', [r.tier, Number(r.monthly)], ['clinic', 3000])
   r = await q(1, [], 'clinic', 3, 3, 0, null)
@@ -1697,11 +1698,11 @@ if (!skip()) {
   r = await q(6, [], 'clinic', 2, 3, 0, null)
   expectEq('6 months cost 5', Number(r.total), 10000)
   r = await q(1, null, 'lab', 3, 5, 0, 'lab_diagnostic')
-  expectEq('a Diagnostic Centre with a third doctor: ₹4,000 + ₹500', Number(r.monthly), 4500)
+  expectEq('a Diagnostic Centre with a third doctor: ₹3,000 + ₹500 (0348)', Number(r.monthly), 3500)
   r = await q(1, ['opd'], 'lab', 1, 5, 0, 'lab_pathology')
-  expectEq('a pathology lab adds OPD for ₹1,000', Number(r.monthly), 3000)
+  expectEq('a pathology lab (₹1,500, 0348) adds OPD for ₹1,000', Number(r.monthly), 2500)
   r = await q(1, ['opd'], 'lab', 2, 5, 0, 'lab_diagnostic')
-  expectEq('a diagnostic centre is not charged for OPD — it is in the plan', Number(r.monthly), 4000)
+  expectEq('a diagnostic centre is not charged for OPD — it is in the plan', Number(r.monthly), 3000)
   r = await q(1, ['opd'], 'clinic', 2, 3, 0, null)
   expectEq('a clinic is not sold OPD — its plan is OPD', Number(r.monthly), 2000)
   r = await q(1, null, 'pharmacy', 0, 5, 0, null)
@@ -1766,6 +1767,47 @@ if (!skip()) {
   })
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// 0348 — three packages and two extras (decided 8 Dec 2026).
+sec('packages')
+if (!skip()) {
+  const qp = async (pkg, addons, vertical, doctors, staff, beds, kind = null, months = 1) =>
+    (await raw(`select sehat_plan_quote(null, $1, $2::text[], $3, $4, $5, $6, null, $7, $8) q`, [months, addons, vertical, doctors, staff, beds, kind, pkg]))[0].q
+  const m = (r) => Number(r.monthly)
+  expectEq('Clinic: ₹2,000 for 2 doctors', m(await qp('clinic', null, 'clinic', 2, 3, 0)), 2000)
+  expectEq('Clinic: ₹500 for each extra doctor', m(await qp('clinic', null, 'clinic', 3, 0, 0)), 2500)
+  expectEq('Clinic: five more staff logins cost ₹250', m(await qp('clinic', null, 'clinic', 2, 8, 0)), 2250)
+  expectEq('Clinic + Pharmacy add-on: ₹1,000', m(await qp('clinic', ['pharmacy'], 'clinic', 2, 0, 0)), 3000)
+  expectEq('Clinic cannot take Diagnostics (it is for Clinic Plus and Hospital)', m(await qp('clinic', ['diagnostics'], 'clinic', 2, 0, 0)), 2000)
+  expectEq('Clinic Plus: ₹3,500 with 10 beds, 12 staff, IPD + pharmacy + pathology',
+    (r => [m(r), r.staff_included, r.addons])(await qp('clinic_plus', null, 'clinic', 4, 0, 10)), [3500, 12, ['ipd', 'pathology']])
+  expectEq('Clinic Plus: beds above 10 cost ₹100', m(await qp('clinic_plus', null, 'clinic', 4, 0, 12)), 3700)
+  expectEq('Clinic Plus: the pharmacy add-on is not sold again (it is included)', m(await qp('clinic_plus', ['pharmacy'], 'clinic', 4, 0, 10)), 3500)
+  expectEq('Clinic Plus + Diagnostics: ₹1,500 and 3 more logins', (r => [m(r), r.staff_included])(await qp('clinic_plus', ['diagnostics'], 'clinic', 4, 0, 10)), [5000, 15])
+  expectEq('Hospital: ₹10,000 for 15 doctors and 50 beds, 40 staff', (r => [m(r), r.staff_included])(await qp('hospital', null, 'hospital', 15, 0, 50)), [10000, 40])
+  expectEq('Hospital: a 16th doctor ₹500, beds above 50 ₹100', m(await qp('hospital', null, 'hospital', 16, 0, 55)), 11000)
+  expectEq('Hospital with Diagnostics and Patient Connect', m(await qp('hospital', ['diagnostics', 'connect'], 'hospital', 15, 0, 50)), 13000)
+  expectEq('no bundle discount on two extras', m(await qp('clinic_plus', ['diagnostics', 'connect'], 'clinic', 4, 0, 10)), 6500)
+  expectEq('the old "social" add-on is Patient Connect', m(await qp('clinic', ['social'], 'clinic', 2, 0, 0)), 3500)
+  expectEq('with no package named, IPD and pathology make it Clinic Plus', (await qp(null, ['ipd', 'pathology'], 'clinic', 2, 0, 10)).package, 'pkg_clinic_plus')
+  expectEq('with no package named, a hospital is the Hospital package', (await qp(null, null, 'hospital', 6, 0, 0)).package, 'pkg_hospital')
+  expectEq('Patient Connect on its own: ₹1,500', m(await qp(null, null, 'clinic', 1, 0, 0, 'marketing')), 1500)
+  expectEq('yearly: 12 months cost 9', Number((await qp('clinic', null, 'clinic', 2, 3, 0, null, 12)).total), 18000)
+  expectEq('Pathology Lab ₹1,500 and Pharmacy ₹1,500',
+    [m((await raw(`select sehat_plan_quote(null,1,null,'lab',1,0,0,'lab_pathology') q`))[0].q), m((await raw(`select sehat_plan_quote(null,1,null,'pharmacy',0,0,0) q`))[0].q)], [1500, 1500])
+  expectEq('Diagnostic Centre ₹3,000',
+    m((await raw(`select sehat_plan_quote(null,1,null,'lab',1,0,0,'lab_both') q`))[0].q), 3000)
+  // Existing businesses keep their price list.
+  expectEq('the seeded test clinic is on the old price list', (await raw(`select pricing_model from businesses where id = $1`, [BIZ.id]))[0].pricing_model, 'legacy')
+  expectEq('…and its quote comes from the old rules (a third doctor → Polyclinic)',
+    (await raw(`select sehat_plan_quote($1, 1, null, null, 3, 3, 0) q`, [BIZ.id]))[0].q.tier, 'polyclinic')
+  await inRollback(async () => {
+    const id = (await db.query(`insert into businesses (name, vertical, status) values ('[TEST] New package business', 'clinic', 'pending') returning id`)).rows[0].id
+    expectEq('a business made after 0348 is on packages', (await db.query(`select pricing_model from businesses where id = $1`, [id])).rows[0].pricing_model, 'packages')
+  })
+}
+
+sec('plans')
 // 0279 — going live: a paying customer keeps its plan until a month's notice has run.
 if (!skip()) {
   await inRollback(async () => {
