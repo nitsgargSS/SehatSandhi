@@ -7,7 +7,7 @@ import { moneyExact, shortDate, isoDate } from '../../lib/format'
 import { searchPatients, PatientSearchResult } from '../../lib/patientsApi'
 import {
   getStock, saveItem, deleteItem, splitPack, getBatches, adjustStock, recordPurchase, getPurchases, getSuppliers,
-  issueBill, getBills, recordPayment, returnItems, cancelBill, getPrescriptionsForDispensing,
+  issueBill, previewBill, getBills, recordPayment, returnItems, cancelBill, getPrescriptionsForDispensing,
   getSummary, getPharmacySettings, savePharmacySettings, itemLabel, matchItem, ITEM_FORMS,
   getDues, getBillsByIds, getStockMoves, Due, StockMove, PAYMENT_STATUS, payMethodLabel,
   StockRow, Batch, PharmacyBill, Purchase, RxForDispensing, PharmacySummary, PharmacySettings,
@@ -229,8 +229,24 @@ function SellSection({ businessId, stock, onSold, gst, goStock, canManage }: {
   const discount = Math.min(Math.max(Number(pct) || 0, 0), 100)
   const gross = lines.reduce((s, l) => s + l.qty * (l.item.unit_mrp ?? 0), 0)
   const estimate = Math.round(gross * (100 - discount) / 100)
+  // 0352: the real total, asked of the database, which prices the lines as the bill will (each batch at its
+  // own MRP). The estimate above uses one MRP per medicine and can be higher; the customer must be told the
+  // bill's number, so once it arrives it is the amount to pay.
+  const [exact, setExact] = useState<number | null>(null)
+  const linesKey = JSON.stringify(lines.map(l => [l.item.id, l.qty]))
+  useEffect(() => {
+    if (!lines.length) { setExact(null); return }
+    let live = true
+    const t = setTimeout(() => {
+      previewBill(businessId, lines.map(l => ({ item_id: l.item.id, qty: l.qty })), discount)
+        .then(r => { if (live) setExact(r.short ? null : r.net) }, () => { if (live) setExact(null) })
+    }, 300)
+    return () => { live = false; clearTimeout(t) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [businessId, linesKey, discount])
+  const due = exact ?? estimate
   // While it is one payment it follows the total; once split, the counter has set the parts.
-  useEffect(() => { setPays(ps => ps.length === 1 ? [{ ...ps[0], amount: estimate ? String(estimate) : '' }] : ps) }, [estimate])
+  useEffect(() => { setPays(ps => ps.length === 1 ? [{ ...ps[0], amount: due ? String(due) : '' }] : ps) }, [due])
 
   const reset = () => {
     setLines([]); setPct(''); setReason(''); setPays([payRow<PharmacyPayMethod>('cash')]); setRxId(null); setUnmatched([])
@@ -256,7 +272,7 @@ function SellSection({ businessId, stock, onSold, gst, goStock, canManage }: {
         discountPct: discount, discountReason: reason,
         // 0347: one payment that still follows the estimate means "the whole bill" — the estimate can be
         // above the real total when a medicine has batches at different MRPs, so the database settles it.
-        payments: toPayments(pays).map(x => pays.length === 1 && estimate > 0 && x.amount === estimate ? { ...x, full: true } : x),
+        payments: toPayments(pays).map(x => pays.length === 1 && due > 0 && x.amount === due ? { ...x, full: true } : x),
       })
       printBill(id)
       reset(); onSold(); reloadWaiting()
@@ -436,9 +452,9 @@ function SellSection({ businessId, stock, onSold, gst, goStock, canManage }: {
 
       <div className="bg-gray-50 rounded-lg p-3 space-y-2">
         <div className="flex justify-between text-sm">
-          <span title="Exact total on the bill — each batch has its own MRP.">About {moneyExact(estimate)} to pay{gst ? ' (GST included)' : ''}</span>
+          <span title="The total on the bill — each batch has its own MRP.">{exact === null ? 'About ' : ''}{moneyExact(due)} to pay{gst ? ' (GST included)' : ''}</span>
         </div>
-        <PaymentSplit due={estimate} rows={pays} onChange={setPays} methods={PAY_METHODS} />
+        <PaymentSplit due={due} rows={pays} onChange={setPays} methods={PAY_METHODS} />
       </div>
       </>}
 
