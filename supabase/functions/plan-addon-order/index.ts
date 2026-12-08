@@ -39,10 +39,10 @@ Deno.serve(async (req) => {
   const businessId = typeof body.businessId === 'string' ? body.businessId : ''
   // 0309: 'social' (website and hosting) and 'software' — a clinic on the
   // marketing plan moving to the OPD plan for the rest of its term.
-  const code = ['ipd', 'pathology', 'diagnostics', 'pharmacy', 'opd', 'social', 'software', 'connect'].includes(String(body.code)) ? String(body.code) : ''
+  const code = ['ipd', 'pathology', 'diagnostics', 'pharmacy', 'opd', 'social', 'software', 'connect', 'pkg_clinic_plus', 'pkg_hospital'].includes(String(body.code)) ? String(body.code) : ''
   const action = body.action === 'order' ? 'order' : 'quote'
   if (!businessId) return json({ error: 'businessId required' }, 400)
-  if (!code) return json({ error: "code must be 'ipd', 'pathology', 'diagnostics', 'pharmacy', 'opd', 'social', 'connect' or 'software'" }, 400)
+  if (!code) return json({ error: "code must be 'ipd', 'pathology', 'diagnostics', 'pharmacy', 'opd', 'social', 'connect', 'software', 'pkg_clinic_plus' or 'pkg_hospital'" }, 400)
 
   const who = caller(req)
   if (!who) return json({ error: 'Please sign in.' }, 401)
@@ -66,6 +66,12 @@ Deno.serve(async (req) => {
   const diagnostic = ((b.lab_categories ?? []) as string[]).some(c => c === 'radiology' || c === 'cardiology')
   if (isLab ? !(code === 'pharmacy' || (code === 'opd' && !diagnostic)) : !['clinic', 'hospital'].includes(String(b.vertical)) || code === 'opd') {
     return json({ error: 'not_offered', message: code === 'opd' && diagnostic ? 'OPD is already part of a diagnostic centre’s plan.' : 'This add-on is not offered for your kind of business.' }, 409)
+  }
+  // 0348: moving up to Clinic Plus or Hospital — for a business on the simple price list, on the OPD plan.
+  const isPkg = code.startsWith('pkg_')
+  const targetPkg = isPkg ? code.slice(4) : null
+  if (isPkg && (b.pricing_model !== 'packages' || b.plan_kind === 'marketing' || !['clinic', 'hospital'].includes(String(b.vertical)))) {
+    return json({ error: 'not_offered', message: 'A package change is not offered on your current plan.' }, 409)
   }
   // 0348: Patient Connect is for the simple price list, and replaces the separate website add-on there.
   if (code === 'connect' && b.pricing_model !== 'packages') {
@@ -104,27 +110,28 @@ Deno.serve(async (req) => {
   // ── Not already on ──
   const { data: current } = await db.rpc('sehat_business_addons', { p_business: businessId })
   const have = ((current ?? []) as string[])
-  if (have.includes(code === 'connect' ? 'social' : code)) return json({ error: 'already_active', message: 'This add-on is already on.' }, 409)
+  if (!isPkg && have.includes(code === 'connect' ? 'social' : code)) return json({ error: 'already_active', message: 'This add-on is already on.' }, 409)
 
   // ── The difference it makes to this term's price ──
   const termMonths = [1, 6, 12].includes(Number(b.months_paid)) ? Number(b.months_paid) : 1
-  const quote1 = async (addons: string[], kind?: 'software' | 'marketing') => {
-    const { data, error } = await db.rpc('sehat_plan_quote', { p_business: businessId, p_months: termMonths, p_addons: addons, p_kind: kind ?? null })
+  const quote1 = async (addons: string[], kind?: 'software' | 'marketing', pkg?: string | null) => {
+    const { data, error } = await db.rpc('sehat_plan_quote', { p_business: businessId, p_months: termMonths, p_addons: addons, p_kind: kind ?? null, p_package: pkg ?? null })
     if (error) throw new Error(error.message)
-    return data as { live: boolean; total: number; monthly: number; tier: string; tier_label: string } | null
+    return data as { live: boolean; total: number; monthly: number; tier: string; tier_label: string; addons?: string[] } | null
   }
   let before, after
   try {
     [before, after] = await Promise.all(code === 'software'
       ? [quote1(have, 'marketing'), quote1(have, 'software')]
+      : isPkg ? [quote1(have), quote1(have, undefined, targetPkg)]
       : [quote1(have), quote1([...have, code])])
   }
   catch (e) { return json({ error: String((e as Error).message) }, 500) }
   if (!before || !after || !after.live) {
     return json({ error: 'not_live', message: 'Add-ons are not on sale yet.' }, 409)
   }
-  const { data: ap } = code === 'software'
-    ? { data: { label: `Clinic software (${after.tier_label})`, is_enabled: true } }
+  const { data: ap } = code === 'software' || isPkg
+    ? { data: { label: isPkg ? `Move to ${after.tier_label}` : `Clinic software (${after.tier_label})`, is_enabled: true } }
     : await db.from('plan_addons').select('label, is_enabled').eq('code', code).maybeSingle()
   if (!ap || !ap.is_enabled) return json({ error: 'not_offered', message: 'This add-on is not offered at the moment.' }, 409)
   const monthly = Number(after.monthly) - Number(before.monthly)
@@ -149,7 +156,7 @@ Deno.serve(async (req) => {
 
   const label = termLabel(termMonths)
   const lineItems = [{
-    label: `${ap.label} add-on — ₹${monthly}/month more, ${label.toLowerCase()} plan, ${daysLeft} of ${daysInTerm} days (${isoDate(today)} to ${isoDate(end)})`,
+    label: `${ap.label}${isPkg ? '' : ' add-on'} — ₹${monthly}/month more, ${label.toLowerCase()} plan, ${daysLeft} of ${daysInTerm} days (${isoDate(today)} to ${isoDate(end)})`,
     amount,
   }]
   const quote = {
@@ -183,9 +190,9 @@ Deno.serve(async (req) => {
     // switches the WhatsApp plan on from these two, and the website through 'social'.
     whatsapp_addon: code === 'connect',
     whatsapp_plan: code === 'connect' ? 'pro' : null,
-    plan_addons: code === 'software' ? have : [...have, code === 'connect' ? 'social' : code],
+    plan_addons: isPkg ? (after.addons ?? have) : code === 'software' ? have : [...have, code === 'connect' ? 'social' : code],
     // 0309: the OPD plan's tier, so fulfilment moves the business to it.
-    plan_tier: code === 'software' ? after.tier : null,
+    plan_tier: code === 'software' || isPkg ? after.tier : null,
     coupon_discount: 0,
     line_items: lineItems,
   }).select('id').single()

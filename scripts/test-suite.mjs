@@ -1804,6 +1804,7 @@ if (!skip()) {
   await inRollback(async () => {
     const id = (await db.query(`insert into businesses (name, vertical, status) values ('[TEST] New package business', 'clinic', 'pending') returning id`)).rows[0].id
     expectEq('a business made after 0348 is on packages', (await db.query(`select pricing_model from businesses where id = $1`, [id])).rows[0].pricing_model, 'packages')
+    expectEq('…and the plans apply to it at once (no notice period)', (await db.query(`select sehat_plans_apply($1) a, sehat_plans_apply_now($1) n`, [id])).rows[0], { a: true, n: true })
   })
 }
 

@@ -10,8 +10,8 @@ interface Settings {
   bundle2_pct: number; bundle3_pct: number; ipd_beds_included: number; ipd_bed_price: number; notice_days: number
 }
 interface Moving { business_id: string; name: string; vertical: string; phone: string | null; email: string | null; term_end: string | null; plans_from: string | null; old_monthly: number | null; new_monthly: number | null; tier: string | null; addons: string[] | null }
-interface Tier { code: string; family: string; label: string; max_doctors: number; staff_included: number; monthly_price: number; extra_doctor_price: number; is_enabled: boolean }
-interface Addon { code: string; label: string; monthly_price: number; logins_included: number; is_enabled: boolean }
+interface Tier { code: string; family: string; label: string; max_doctors: number; staff_included: number; monthly_price: number; extra_doctor_price: number; is_enabled: boolean; beds_included?: number | null; includes?: string[] }
+interface Addon { code: string; label: string; monthly_price: number; logins_included: number; is_enabled: boolean; price_pkg?: number | null; logins_pkg?: number; pkg_only?: boolean }
 
 const num = (v: string) => (v === '' ? 0 : Number(v))
 
@@ -88,7 +88,7 @@ export default function PlanPricingCard() {
         <table className="text-sm min-w-full">
           <thead><tr className="text-xs text-gray-500 text-left"><th className="pr-2">Plan</th><th className="pr-2">Doctors up to</th><th className="pr-2">Staff incl.</th><th className="pr-2">₹/month</th><th className="pr-2">₹ extra doctor</th><th>On</th></tr></thead>
           <tbody>
-            {tiers.map((t, i) => (
+            {tiers.map((t, i) => t.family === 'package' ? null : (
               <tr key={t.code}>
                 <td className="pr-2 py-1">{t.label}</td>
                 <td className="pr-2"><input className={box} type="number" value={t.max_doctors} onChange={e => setT(i, 'max_doctors', num(e.target.value))} /></td>
@@ -106,7 +106,7 @@ export default function PlanPricingCard() {
         <table className="text-sm min-w-full">
           <thead><tr className="text-xs text-gray-500 text-left"><th className="pr-2">Add-on</th><th className="pr-2">₹/month</th><th className="pr-2">Logins incl.</th><th>On</th></tr></thead>
           <tbody>
-            {addons.map((a, i) => (
+            {addons.map((a, i) => a.pkg_only ? null : (
               <tr key={a.code}>
                 <td className="pr-2 py-1">{a.label}</td>
                 <td className="pr-2"><input className={box} type="number" value={a.monthly_price} onChange={e => setA(i, 'monthly_price', num(e.target.value))} /></td>
@@ -118,8 +118,52 @@ export default function PlanPricingCard() {
         </table>
       </div>
 
+      {/* 0348: the simple price list — the packages and their extras. Existing businesses stay on the plans above. */}
+      <div className="border-t border-gray-100 pt-3 space-y-3">
+        <div>
+          <h3 className="font-bold text-navy-700">Packages &amp; extras (the simple price list)</h3>
+          <p className="text-xs text-gray-500">What every new business is priced by. A business that registered before 0348 keeps the plans above until it is moved.</p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="text-sm min-w-full">
+            <thead><tr className="text-xs text-gray-500 text-left"><th className="pr-2">Package</th><th className="pr-2">Doctors incl.</th><th className="pr-2">Staff incl.</th><th className="pr-2">Beds incl.</th><th className="pr-2">₹/month</th><th className="pr-2">₹ per extra doctor</th><th>On</th></tr></thead>
+            <tbody>
+              {tiers.map((t, i) => t.family !== 'package' ? null : (
+                <tr key={t.code}>
+                  <td className="pr-2 py-1">{t.label}</td>
+                  <td className="pr-2"><input className={box} type="number" value={t.max_doctors} onChange={e => setT(i, 'max_doctors', num(e.target.value))} /></td>
+                  <td className="pr-2"><input className={box} type="number" value={t.staff_included} onChange={e => setT(i, 'staff_included', num(e.target.value))} /></td>
+                  <td className="pr-2">{(t.includes ?? []).includes('ipd')
+                    ? <input className={box} type="number" value={t.beds_included ?? 0} onChange={e => setT(i, 'beds_included', num(e.target.value))} />
+                    : <span className="text-xs text-gray-400">no IPD</span>}</td>
+                  <td className="pr-2"><input className={box} type="number" value={t.monthly_price} onChange={e => setT(i, 'monthly_price', num(e.target.value))} /></td>
+                  <td className="pr-2"><input className={box} type="number" value={t.extra_doctor_price} onChange={e => setT(i, 'extra_doctor_price', num(e.target.value))} /></td>
+                  <td><input type="checkbox" checked={t.is_enabled} onChange={e => setT(i, 'is_enabled', e.target.checked)} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="text-sm min-w-full">
+            <thead><tr className="text-xs text-gray-500 text-left"><th className="pr-2">Extra</th><th className="pr-2">₹/month</th><th className="pr-2">Logins it adds</th><th>On</th></tr></thead>
+            <tbody>
+              {addons.map((a, i) => a.price_pkg == null ? null : (
+                <tr key={a.code}>
+                  <td className="pr-2 py-1">{a.label}</td>
+                  <td className="pr-2"><input className={box} type="number" value={a.price_pkg ?? 0} onChange={e => setA(i, 'price_pkg', num(e.target.value))} /></td>
+                  <td className="pr-2"><input className={box} type="number" value={a.logins_pkg ?? 0} onChange={e => setA(i, 'logins_pkg', num(e.target.value))} /></td>
+                  <td><input type="checkbox" checked={a.is_enabled} onChange={e => setA(i, 'is_enabled', e.target.checked)} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-xs text-gray-500">Labs and the pharmacy store (₹1,500 / ₹3,000 / ₹1,500) are the first table above. Extra beds and extra staff logins use the numbers below.</p>
+      </div>
+
       <div className="flex flex-wrap gap-x-4 gap-y-2">
-        {field('IPD beds included', 'ipd_beds_included')}
+        {field('IPD beds included (old plans)', 'ipd_beds_included')}
         {field('₹ per extra bed', 'ipd_bed_price')}
         {field('Staff pack size', 'staff_pack_size')}
         {field('₹ per pack', 'staff_pack_price')}

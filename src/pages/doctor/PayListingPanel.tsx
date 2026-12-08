@@ -106,6 +106,8 @@ export default function PayListingPanel({ business, canPay, onPaid, withWhatsApp
   const inTrial = trial?.status === 'approved' && active && daysLeft !== null && daysLeft > 0
   const paidUp = active && daysLeft !== null && daysLeft > 0 && !inTrial
   // Paid during the free month: the paid term has not begun yet.
+  // 8 Dec 2026: a yearly payment during the free month shares the year with it — the year ends 12 months after the free month began.
+  const yearEnd = inTrial && months === 12 && trial?.starts_on ? (() => { const d = new Date(`${trial.starts_on}T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 12); return d })() : null
   const freeStill = trial?.status === 'paid' && !!termStart && termStart.getTime() > Date.now()
   const askTrial = async () => {
     setBusy(true); setError(''); setMsg('')
@@ -192,7 +194,7 @@ export default function PayListingPanel({ business, canPay, onPaid, withWhatsApp
         ) : (
           <p className="text-sm text-gray-500 mt-1">
             {inTrial && termEnd
-              ? <>Your free month runs until <b>{dmy(lastDay ?? termEnd)}</b> ({daysLeft} day{daysLeft === 1 ? '' : 's'} left). Pay any time: the paid plan starts after it, so no free days are lost. WhatsApp works only on a paid plan: tick it below and it starts the moment you pay.</>
+              ? <>Your free month runs until <b>{dmy(lastDay ?? termEnd)}</b> ({daysLeft} day{daysLeft === 1 ? '' : 's'} left). Pay any time. Monthly: the paid plan starts after it, so no free days are lost. Yearly (12 months for the price of 9): your year includes the free month and ends 12 months after it began. WhatsApp works only on a paid plan; it starts the moment you pay.</>
               : active && termEnd
               ? <>Your plan ended on <b>{dmy(lastDay ?? termEnd)}</b>. Renew to keep your listing and dashboard open.</>
               : active ? 'Your listing is active.'
@@ -334,7 +336,7 @@ export default function PayListingPanel({ business, canPay, onPaid, withWhatsApp
               {price.tax.applied && due > 0 && (price.tax.igst > 0
                 ? <div className="flex justify-between text-gray-500"><span>IGST {price.tax.rate}%</span><span>{inr(price.tax.igst)}</span></div>
                 : <div className="flex justify-between text-gray-500"><span>CGST + SGST {price.tax.rate}%</span><span>{inr(price.tax.cgst + price.tax.sgst)}</span></div>)}
-              <div className="flex justify-between font-bold text-navy-700 pt-1 border-t border-gray-200"><span>{inTrial && termEnd ? `Due now (plan from ${dmy(termEnd)})` : paidUp && termEnd ? `Renewal from ${dmy(termEnd)}` : 'Due now'}</span><span>{inr(due)}</span></div>
+              <div className="flex justify-between font-bold text-navy-700 pt-1 border-t border-gray-200"><span>{inTrial && yearEnd ? `Due now (your year runs to ${dmy(yearEnd)})` : inTrial && termEnd ? `Due now (plan from ${dmy(termEnd)})` : paidUp && termEnd ? `Renewal from ${dmy(termEnd)}` : 'Due now'}</span><span>{inr(due)}</span></div>
               {price.commissionPercent > 0 && <p className="text-xs text-gray-500">Free during the launch offer. Later, a {price.commissionPercent}% commission will apply only to business that comes to you through Sehatsandhi.</p>}
             </>}
           </div>
