@@ -2517,6 +2517,39 @@ if (!skip()) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// 0349 — the free first month counts inside the yearly price (12 for 9, not 13).
+if (!skip()) {
+  await inRollback(async () => {
+    const end = async (id, months, start) => (await db.query(`select sehat_trial_yearly_end($1, $2, $3::date) d`, [id, months, start])).rows[0].d
+    const iso = (d) => d ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : null
+    const mkTrial = async (phone, startsOffset, endsOffset, status = 'approved') => {
+      const id = (await db.query(`insert into businesses (name, vertical, status, phone) values ($1, 'clinic', 'active', $2) returning id`, ['[TEST] yearly ' + phone, phone])).rows[0].id
+      await db.query(`insert into free_trials (business_id, phone, status, starts_on, ends_on)
+        values ($1, $2, $3, (now() at time zone 'Asia/Kolkata')::date + $4::int, (now() at time zone 'Asia/Kolkata')::date + $5::int)`, [id, phone, status, startsOffset, endsOffset])
+      return id
+    }
+    const today = (await db.query(`select (now() at time zone 'Asia/Kolkata')::date d`)).rows[0].d
+    // Paying yearly in the first week of the free month: the year ends 12 months after the free month began.
+    const a = await mkTrial('9000077701', -5, 25)
+    const wantEnd = (await db.query(`select ((now() at time zone 'Asia/Kolkata')::date - 5 + interval '12 months')::date d`)).rows[0].d
+    expectEq('yearly during the free month ends 12 months after it began', iso(await end(a, 12, iso(new Date(today.getTime() + 25 * 86400000)))), iso(wantEnd))
+    expectEq('monthly is unchanged (no override)', await end(a, 1, null), null)
+    expectEq('6 months is unchanged (no override)', await end(a, 6, null), null)
+    // The free month ended unpaid: still counts for 7 days.
+    const b = await mkTrial('9000077702', -36, -6, 'ended')
+    expectEq('yearly 6 days after the free month ended still counts', (await end(b, 12, null)) !== null, true)
+    const c = await mkTrial('9000077703', -40, -10, 'ended')
+    expectEq('yearly 10 days after it ended is a plain year', await end(c, 12, null), null)
+    // Only the first payment.
+    const d = await mkTrial('9000077704', -5, 25)
+    await db.query(`insert into payments (business_id, amount, type, status, period_months, term_start, term_end)
+      values ($1, 1, 'listing', 'paid', 1, (now() at time zone 'Asia/Kolkata')::date, (now() at time zone 'Asia/Kolkata')::date + 30)`, [d])
+    expectEq('a business that has already paid gets a plain year', await end(d, 12, null), null)
+    expectEq('a business with no free month gets a plain year',
+      await end((await db.query(`select id from businesses where vertical = 'clinic' and id not in (select business_id from free_trials) limit 1`)).rows[0].id, 12, null), null)
+  })
+}
+
 sec('integrity')
 const orphanStays = (await raw(`select count(*)::int n from admission_bed_stays s
   left join admissions a on a.id=s.admission_id where a.id is null`))[0].n
