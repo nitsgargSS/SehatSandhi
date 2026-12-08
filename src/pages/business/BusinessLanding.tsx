@@ -196,11 +196,13 @@ export default function BusinessLanding() {
       {/* pricing — the monthly plan, then the partner programme */}
       <div id="pricing" className="mx-auto pb-14" style={{ maxWidth: PAGE.maxWidth, paddingLeft: PAGE.padX, paddingRight: PAGE.padX }}>
         <h2 style={{ fontSize: 'clamp(23px,5.5vw,28px)', fontWeight: 800, color: BIZ.ink, textAlign: 'center', margin: '0 0 8px', letterSpacing: '-.02em' }}>
-          {tiered ? 'Plans sized to your clinic' : flatPlan ? plan.label : 'Pay for reach, not clicks'}
+          {tiered ? (catalogue?.packages.length === 3 ? 'Three simple packages' : 'Plans sized to your clinic') : flatPlan ? plan.label : 'Pay for reach, not clicks'}
         </h2>
         <p style={{ fontSize: 15, color: BIZ.muted, textAlign: 'center', margin: '0 0 36px' }}>
           {tiered
-            ? 'Priced by the number of doctors, with the OPD system and a free website in every plan. Add IPD (pharmacy included), lab, or your own name as you need them.'
+            ? (catalogue?.packages.length === 3
+                ? 'Clinic, Clinic Plus or Hospital — each with the OPD system, WhatsApp on our number and a free website. Add only what you need.'
+                : 'Priced by the number of doctors, with the OPD system and a free website in every plan. Add IPD (pharmacy included), lab, or your own name as you need them.')
             : plan.description
               ?? 'Every pincode has a monthly price set by its population tier. Your total is the sum of the pincodes you pick.'}
           {trialDays > 0 && <><br /><b style={{ color: BIZ.green }}>First month free</b> for new clinics, hospitals, labs and pharmacies, after approval.</>}

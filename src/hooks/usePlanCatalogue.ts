@@ -48,8 +48,12 @@ export interface PlanAddon {
 
 export interface PlanCatalogue {
   settings: PlanSettings
+  /** The old plans by doctor count and the old add-ons (existing customers). */
   tiers: PlanTier[]
   addons: PlanAddon[]
+  /** 0348: the simple price list — Clinic, Clinic Plus, Hospital — and its extras. Empty until 0348 is applied. */
+  packages: PlanTier[]
+  extras: PlanAddon[]
 }
 
 /**
@@ -68,9 +72,13 @@ export function usePlanCatalogue(): PlanCatalogue | null {
     ]).then(([s, t, a]) => {
       if (!live || s.error || t.error || a.error || !s.data) return
       // 0348: the packages are shown by their own pages; the old pages list only the old rows.
+      const allTiers = (t.data ?? []) as PlanTier[]
+      const allAddons = (a.data ?? []) as PlanAddon[]
       setCat({ settings: s.data as PlanSettings,
-        tiers: ((t.data ?? []) as PlanTier[]).filter(x => x.family !== 'package'),
-        addons: ((a.data ?? []) as PlanAddon[]).filter(x => !x.pkg_only) })
+        tiers: allTiers.filter(x => x.family !== 'package'),
+        addons: allAddons.filter(x => !x.pkg_only),
+        packages: allTiers.filter(x => x.family === 'package'),
+        extras: allAddons.filter(x => x.price_pkg != null) })
     }, () => {})
     return () => { live = false }
   }, [])

@@ -33,8 +33,8 @@ export async function myTrial(businessId: string): Promise<MyTrial | null> {
   return error ? null : data as MyTrial
 }
 
-export async function requestTrial(businessId: string, addons: string[]): Promise<void> {
-  const { error } = await supabase.rpc('sehat_trial_request', { p_business: businessId, p_addons: addons })
+export async function requestTrial(businessId: string, addons: string[], pkg?: string): Promise<void> {
+  const { error } = await supabase.rpc('sehat_trial_request', { p_business: businessId, p_addons: addons, ...(pkg ? { p_package: pkg } : {}) })
   if (error) throw new Error(error.message)
 }
 

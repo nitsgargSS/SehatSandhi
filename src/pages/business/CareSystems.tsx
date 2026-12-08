@@ -122,7 +122,9 @@ export default function CareSystems({ catalogue }: { catalogue: PlanCatalogue | 
         </div>
 
         <p style={{ fontSize: 13, color: BIZ.mutedWarm, margin: '16px 0 0', lineHeight: 1.6 }}>
-          {tiered && ipdAddon
+          {tiered && catalogue && catalogue.packages.length === 3
+            ? 'OPD comes with every package. IPD, pharmacy and a pathology lab come with Clinic Plus and Hospital. '
+            : tiered && ipdAddon
             ? `OPD comes with every plan. IPD includes ${catalogue!.settings.ipd_beds_included} beds, ${money(catalogue!.settings.ipd_bed_price)}/month a bed beyond — switch it on when you register or later. `
             : 'Take one or both — it is a tick box when you register, and you can change your mind later. '}
           Nothing is installed: it runs in the browser your staff already use.

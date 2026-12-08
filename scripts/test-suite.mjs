@@ -1827,6 +1827,19 @@ if (!skip()) {
     expectEq('an old-price-list business is not given a package', (await db.query(`select plan_package from businesses where id = $1`, [lg])).rows[0].plan_package, null)
   })
 }
+// 0351 — the free month takes the package.
+sec('packages')
+if (!skip()) {
+  await inRollback(async () => {
+    await db.query(`update plan_settings set free_trial_days = 30 where id`)
+    const id = (await db.query(`insert into businesses (name, vertical, status, phone) values ('[TEST] trial package', 'clinic', 'pending', '9000077721') returning id`)).rows[0].id
+    await db.query(`select sehat_trial_request($1, array['diagnostics'], 'clinic_plus')`, [id])
+    const b = (await db.query(`select plan_package from businesses where id = $1`, [id])).rows[0]
+    const t = (await db.query(`select addons from free_trials where business_id = $1`, [id])).rows[0]
+    expectEq('a free-month request saves the package', b.plan_package, 'clinic_plus')
+    expectEq('…and asks for what the package includes plus the extra', [...t.addons].sort(), ['diagnostics', 'ipd', 'pathology'])
+  })
+}
 sec('plans')
 // 0279 — going live: a paying customer keeps its plan until a month's notice has run.
 if (!skip()) {
@@ -2526,6 +2539,8 @@ if (!skip()) {
     else {
       await refused('an owner cannot extend their own term', `update businesses set term_end = current_date + 3650 where id = $1`, [own], 'changed by payment')
       await refused('… or switch their own modules on', `update businesses set ipd_module = not coalesce(ipd_module, false) where id = $1`, [own], 'changed by payment')
+      await refused('… or change their own price list (0351)', `update businesses set pricing_model = case when pricing_model = 'legacy' then 'packages' else 'legacy' end where id = $1`, [own], 'changed by payment')
+      await refused('… or their own package (0351)', `update businesses set plan_package = case when plan_package = 'clinic' then 'hospital' else 'clinic' end where id = $1`, [own], 'changed by payment')
       await db.query('savepoint ft_g')
       const r = await db.query(`update businesses set gstin = gstin where id = $1`, [own])
       expectEq('… but still saves their own details', r.rowCount, 1)

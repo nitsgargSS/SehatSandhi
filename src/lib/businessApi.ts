@@ -81,6 +81,8 @@ export interface PriceResult {
     live: boolean; family: string; tier: string; tier_label: string
     doctors: number; doctors_included: number; addons: string[]; bundle_pct: number
     monthly: number; months: number; factor: number
+    /** 0348: 'packages' on the simple price list; the package code and the extras it took. */
+    model?: string; package?: string; extras?: string[]
   } | null
 }
 
@@ -145,7 +147,7 @@ export const computePrice = (
   /** care_modules codes ticked in the wizard. Priced server-side, never here. */
   modules?: string[] | null,
   /** 0117: the WhatsApp add-on and a coupon code, both checked server-side. */
-  choices: { whatsapp?: boolean; couponCode?: string; whatsappPlan?: 'basic' | 'pro'; planAddons?: string[]; planKind?: 'software' | 'marketing' } = {},
+  choices: { whatsapp?: boolean; couponCode?: string; whatsappPlan?: 'basic' | 'pro'; planAddons?: string[]; planKind?: 'software' | 'marketing'; package?: string } = {},
 ) => callFn<PriceResult>('compute-price', { pincodes, businessId, vertical, months, doctorCount, modules, ...choices })
 
 export interface RazorpayOrder {
@@ -230,6 +232,8 @@ export interface BuyerGstDetails {
   whatsappProNumber?: string
   /** 0309: the marketing plan (no OPD plan) or the OPD plan, for a clinic or hospital. */
   planKind?: 'software' | 'marketing'
+  /** 0348: 'clinic' | 'clinic_plus' | 'hospital' on the simple price list. */
+  package?: string
 }
 
 // Signup calls this anonymously (no login exists yet); the dashboard passes the
