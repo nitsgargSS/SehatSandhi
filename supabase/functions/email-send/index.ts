@@ -607,7 +607,7 @@ async function sendIntlNotice(db: any, businessId: string | null, payload: any, 
   const lines = (Array.isArray(payload?.lines) ? payload.lines : []).map(String).filter((l: string) => l.trim())
   const subject = String(payload?.subject ?? 'Sehatsandhi International')
   let to = ADMIN_EMAIL, toName = 'Sehatsandhi Admin'
-  let link = `${site}/${Deno.env.get('ADMIN_PATH') ?? 'ng-ctrl-2026'}`, button = 'Open Admin → International'
+  let link = `${site}/${Deno.env.get('ADMIN_PATH') ?? 'ng-ctrl-2026'}`, button = String(payload?.button || 'Open Admin → International')
   if (payload?.to === 'patient') {
     // 0323: a status update to the patient who asked, with their tracking link.
     to = String(payload?.email ?? '').trim().toLowerCase()

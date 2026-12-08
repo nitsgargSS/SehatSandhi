@@ -19,6 +19,7 @@ import {
   loadRazorpayCheckout, businessBackendConfigured, listCareModules,
   PriceResult, DraftPractitioner, CareModule, linkMyLogin, phoneVerify,
 } from '../../lib/businessApi'
+import { TRIAL_VERTICALS, requestTrial, useTrialDays } from '../../lib/trialApi'
 import { registerBusiness, registerPractitioner, attachPractitioner } from '../../lib/identityApi'
 import { recordBusinessFirstTouch } from '../../lib/firstTouch'
 import { HEARD_FROM, saveHeardFrom } from '../../lib/partnersApi'
@@ -153,6 +154,9 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
   // sent to their WhatsApp, so leaving loses nothing.
   const [loginIn, setLoginIn] = useState<number | null>(null)
   const [paid, setPaid] = useState(false)
+  // 0345: the free first month, when it is on offer.
+  const trialDays = useTrialDays()
+  const [trialAsked, setTrialAsked] = useState(false)
   const [acceptedTerms, setAcceptedTerms] = useState(false)
   // The doctors who work here. Each is either a person already on the platform
   // (attached, not copied) or a new one; the picker decides which, and
@@ -686,6 +690,25 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
     window.open(waLink, '_blank', 'noopener')
   }
 
+  // 0345: ask for the free first month. Nothing is charged; it starts when an
+  // admin approves. WhatsApp and the social add-on are not part of it.
+  const startTrial = async () => {
+    setSubmitting(true); setError('')
+    try {
+      const id = await saveRegistration()
+      if (!id) return
+      await requestTrial(id, tiered ? planAddons : modules)
+      await supabase.rpc('sehat_signup_set_plan_choice', { p_business: id, p_months: months, p_whatsapp: false })
+        .then(() => undefined, () => undefined)
+      setTrialAsked(true)
+      setDone(true)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   // "Pay with Razorpay" — server creates the order (amount from pincodes),
   // Checkout runs, then the server verifies the signature before marking paid.
   const payWithRazorpay = async () => {
@@ -874,9 +897,11 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
             {done ? (
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
                 <CheckCircle2 style={{ width: 64, height: 64, color: BIZ.green, marginBottom: 16 }} />
-                <h3 style={{ fontSize: 26, fontWeight: 800, color: BIZ.ink, margin: '0 0 8px' }}>{paid ? 'Payment received — listing active!' : 'Listing submitted!'}</h3>
+                <h3 style={{ fontSize: 26, fontWeight: 800, color: BIZ.ink, margin: '0 0 8px' }}>{paid ? 'Payment received — listing active!' : trialAsked ? 'Free month requested' : 'Listing submitted!'}</h3>
                 <p style={{ fontSize: 15, color: BIZ.muted, maxWidth: 440, margin: '0 0 24px' }}>
-                  Your {verticalObj.label} listing {paid ? `is now live — patients in ${form.own_district || 'your district'} can find you on WhatsApp, the app and the website.` : 'is pending review. Our team will WhatsApp you to activate it.'}
+                  {trialAsked
+                    ? `Our team will check your details and approve your ${trialDays || 30} free days. They start on the day we approve. Nothing is charged now.`
+                    : <>Your {verticalObj.label} listing {paid ? `is now live — patients in ${form.own_district || 'your district'} can find you on WhatsApp, the app and the website.` : 'is pending review. Our team will WhatsApp you to activate it.'}</>}
                 </p>
                 {paid && invoiceToken && (
                   <div style={{ marginBottom: 20, background: BIZ.chipBg, border: '1px solid #cfe8dc', borderRadius: 16, padding: '16px 20px', maxWidth: 440 }}>
@@ -1798,6 +1823,20 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
                         </>
                       ) : (
                         <>
+                          {trialDays > 0 && !marketing && TRIAL_VERTICALS.includes(vertical) && (
+                            <div style={{ marginTop: 20, background: BIZ.chipBg, border: '1px solid #cfe8dc', borderRadius: 18, padding: '20px 22px' }}>
+                              <div style={{ fontSize: 17, fontWeight: 800, color: BIZ.ink }}>Your first month is free</div>
+                              <p style={{ fontSize: 13.5, color: BIZ.muted, lineHeight: 1.6, margin: '6px 0 14px' }}>
+                                {trialDays} days with the plan and add-ons you picked, starting when we approve you. No payment now.
+                                Pay after that to carry on; your records are kept either way. WhatsApp messaging and the social media
+                                add-on are not part of the free month; they begin when you pay for them. For new businesses, once per mobile number.
+                              </p>
+                              <button onClick={startTrial} disabled={submitting} style={{ ...btnPrimary, width: '100%', justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: 8, opacity: submitting ? 0.6 : 1 }}>
+                                {submitting && <Loader2 className="w-4 h-4 animate-spin" />} Start free month
+                              </button>
+                              <p style={{ fontSize: 12.5, color: BIZ.mutedWarm, margin: '12px 0 0', textAlign: 'center' }}>Or pay now instead:</p>
+                            </div>
+                          )}
                           <div className="grid gap-3 sm:grid-cols-2" style={{ marginTop: 20 }}>
                             <button onClick={activateOnWhatsApp} disabled={submitting} style={{ ...btnWhatsApp, opacity: submitting ? 0.6 : 1 }}>
                               {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <WaGlyph />} Activate on WhatsApp

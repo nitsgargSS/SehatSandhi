@@ -1,4 +1,5 @@
 import { useInsuranceEnabled } from '../../hooks/useInsurance'
+import { useTrialDays } from '../../lib/trialApi'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import SiteHeader, { HeaderLink, HeaderCta, shopIcon, loginIcon, PAGE } from '../../components/SiteHeader'
@@ -48,6 +49,7 @@ const VERTICAL_BLURBS: Record<string, string> = {
 }
 
 export default function BusinessLanding() {
+  const trialDays = useTrialDays()
   // 0311: insurance advisors are not offered while insurance is switched off —
   // which also empties the partner programme (insurance was its only member).
   const insuranceOn = useInsuranceEnabled()
@@ -201,6 +203,7 @@ export default function BusinessLanding() {
             ? 'Priced by the number of doctors, with the OPD system and a free website in every plan. Add IPD (pharmacy included), lab, or your own name as you need them.'
             : plan.description
               ?? 'Every pincode has a monthly price set by its population tier. Your total is the sum of the pincodes you pick.'}
+          {trialDays > 0 && <><br /><b style={{ color: BIZ.green }}>First month free</b> for new clinics, hospitals, labs and pharmacies, after approval.</>}
         </p>
 
         {tiered && catalogue ? (

@@ -29,6 +29,17 @@ export const BILLING_TEMPLATES: ClinicTemplate[] = [
     body: 'Hello, the Sehatsandhi plan for {{1}} changes on {{2}}. From that date it is the {{3}} plan at {{4}} a month + GST, based on what you use today. Nothing changes before then. Plan details: {{5}}' + THANKS,
     samples: ['Family Health Clinic', '31 Dec 2026', 'Multi-speciality', '₹11,000', LINK],
   },
+  // 0345: the free first month.
+  {
+    name: 'plan_trial_ending', language: 'en', category: 'UTILITY',
+    body: 'Hello, the free first month of Sehatsandhi for {{1}} ends on {{2}}. To keep using it, pay {{3}} a month here: {{4}}' + THANKS,
+    samples: ['Family Health Clinic', '31 Dec 2026', '₹2,000 + GST', LINK],
+  },
+  {
+    name: 'plan_trial_ended', language: 'en', category: 'UTILITY',
+    body: 'Hello, the free first month of Sehatsandhi for {{1}} ended on {{2}}. Your records are kept. To open them again, pay {{3}} a month here: {{4}}' + THANKS,
+    samples: ['Family Health Clinic', '31 Dec 2026', '₹2,000 + GST', LINK],
+  },
 ]
 
 /** Which template each kind of billing notice goes out with. */
@@ -36,4 +47,6 @@ export const BILLING_TEMPLATE_FOR: Record<string, string> = {
   renewal_reminder: 'plan_renewal_reminder',
   pre_debit_notice: 'plan_auto_debit_notice',
   plan_change_notice: 'plan_change_update',
+  trial_ending: 'plan_trial_ending',
+  trial_ended: 'plan_trial_ended',
 }

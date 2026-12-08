@@ -34,6 +34,8 @@ const CAMPAIGN: Record<string, string> = {
   renewal_reminder: 'AISENSY_PLAN_RENEWAL_CAMPAIGN',
   pre_debit_notice: 'AISENSY_PLAN_AUTO_DEBIT_CAMPAIGN',
   plan_change_notice: 'AISENSY_PLAN_CHANGE_CAMPAIGN',
+  trial_ending: 'AISENSY_TRIAL_ENDING_CAMPAIGN',
+  trial_ended: 'AISENSY_TRIAL_ENDED_CAMPAIGN',
 }
 
 const day = (d: unknown) => d
@@ -63,6 +65,16 @@ function compose(n: Any, link: string, gstIncluded: boolean) {
     return { params, subject: `Your Sehatsandhi plan renews on ${on}`,
       lines: [`The Sehatsandhi plan for <b>${esc(name)}</b> renews automatically on <b>${esc(on)}</b>.`,
               `<b>${esc(amount)}</b> (${esc(term)}) will be charged to your saved payment method.`], button: 'See or change your plan' }
+  }
+  if (n.kind === 'trial_ending' || n.kind === 'trial_ended') {
+    const ended = n.kind === 'trial_ended'
+    // No figure if the price could not be worked out: the Plan page shows it.
+    const price = Number(n.amount) > 0 ? amount : 'your plan price'
+    const params = [name, day(n.term_end), price, link]
+    return { params, subject: ended ? 'Your free month of Sehatsandhi has ended' : `Your free month ends on ${day(n.term_end)}`,
+      lines: [`The free first month of Sehatsandhi for <b>${esc(name)}</b> ${ended ? 'ended' : 'ends'} on <b>${esc(day(n.term_end))}</b>.`,
+              ended ? `Your records are kept. To open them again, pay <b>${esc(price)}</b> a month.`
+                    : `To keep using it, pay <b>${esc(price)}</b> a month.`], button: 'See your plan and pay' }
   }
   if (n.kind === 'plan_change_notice') {
     const from = day(p.plans_from)

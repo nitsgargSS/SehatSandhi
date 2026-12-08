@@ -5,12 +5,12 @@ import SiteFooter from '../components/SiteFooter'
 const content = {
   en: {
     title: 'Refund & Cancellation Policy',
-    updated: 'Last updated: 26 October 2026',
+    updated: 'Last updated: 29 November 2026',
     intro: 'This policy explains refunds and cancellations for clinics, hospitals, labs, pharmacies, ambulance services and insurance advisors who pay Sehatsandhi — a listing fee, a lead fee, money added to a wallet, or an optional add-on such as WhatsApp messaging. Sehatsandhi is completely free for patients — they never pay us; section 11 explains who to ask about money paid to a clinic, pharmacy or ambulance.',
     sections: [
       {
         h: '1. Refund Eligibility — 3-Day Window',
-        p: "If you're not satisfied with the service, you may request a refund within 3 days of your listing being activated. Refunds are evaluated as per these terms and conditions, and processed once approved.",
+        p: "If you're not satisfied with the service, you may request a refund within 3 days of your listing being activated by your first payment (a free first month, where offered, is not counted). Refunds are evaluated as per these terms and conditions, and processed once approved.",
       },
       {
         h: '2. No Refund After Extended Use',
@@ -64,12 +64,12 @@ const content = {
   },
   hi: {
     title: 'रिफंड और कैंसिलेशन पॉलिसी',
-    updated: 'आखिरी अपडेट: 26 अक्टूबर 2026',
+    updated: 'आखिरी अपडेट: 29 नवंबर 2026',
     intro: 'यह पॉलिसी उन क्लिनिक, हॉस्पिटल, लैब, फार्मेसी, एम्बुलेंस सेवाओं और बीमा सलाहकारों के लिए रिफंड और कैंसिलेशन को बताती है जो Sehatsandhi को पेमेंट करते हैं — लिस्टिंग फीस, लीड फीस, वॉलेट में डाला पैसा, या WhatsApp मैसेजिंग जैसा कोई ऑप्शनल ऐड-ऑन। Sehatsandhi मरीज़ों के लिए बिल्कुल फ्री है — वे हमें कभी पेमेंट नहीं करते; क्लिनिक, फार्मेसी या एम्बुलेंस को दिए पैसे के बारे में किससे पूछें, यह सेक्शन 11 में है।',
     sections: [
       {
         h: '1. रिफंड एलिजिबिलिटी — 3-दिन की विंडो',
-        p: 'अगर आप सर्विस से सैटिस्फाइड नहीं हैं, तो आप अपनी लिस्टिंग एक्टिवेट होने के 3 दिन के अंदर रिफंड रिक्वेस्ट कर सकते हैं। रिफंड्स इन नियम और शर्तों के हिसाब से इवैल्यूएट किए जाते हैं, और अप्रूव होने के बाद प्रोसेस किए जाते हैं।',
+        p: 'अगर आप सर्विस से सैटिस्फाइड नहीं हैं, तो आप अपनी पहली पेमेंट से लिस्टिंग एक्टिवेट होने के 3 दिन के अंदर (मुफ़्त पहला महीना, जहाँ दिया गया हो, गिना नहीं जाता) रिफंड रिक्वेस्ट कर सकते हैं। रिफंड्स इन नियम और शर्तों के हिसाब से इवैल्यूएट किए जाते हैं, और अप्रूव होने के बाद प्रोसेस किए जाते हैं।',
       },
       {
         h: '2. एक्सटेंडेड इस्तेमाल के बाद कोई रिफंड नहीं',

@@ -22,6 +22,7 @@ import LeadsPanel from './LeadsPanel'
 import WhatsAppMarketingPanel from './WhatsAppMarketingPanel'
 import FreeAddons from './FreeAddons'
 import PlanPricingCard from './PlanPricingCard'
+import FreeTrialsPanel from './FreeTrialsPanel'
 import TypePricingCard from './TypePricingCard'
 import AddonPricingCard from './AddonPricingCard'
 import { IS_STAGING } from '../../lib/env'
@@ -953,6 +954,8 @@ export default function AdminDashboard() {
           {actionMsg && <div className="mb-4 bg-teal-50 border border-teal-200 text-teal-700 px-4 py-3 rounded-xl text-sm">{actionMsg}</div>}
 
           {/* Doctors table */}
+          {(tab === 'pending' || tab === 'all') && <FreeTrialsPanel canChange={!isManager} onChanged={load} />}
+
           {(tab === 'pending' || tab === 'all') && (
           <div className="card shadow-sm">
             <div className="flex items-center gap-4 mb-5">
