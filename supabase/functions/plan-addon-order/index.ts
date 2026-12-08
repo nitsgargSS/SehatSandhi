@@ -39,10 +39,10 @@ Deno.serve(async (req) => {
   const businessId = typeof body.businessId === 'string' ? body.businessId : ''
   // 0309: 'social' (website and hosting) and 'software' — a clinic on the
   // marketing plan moving to the OPD plan for the rest of its term.
-  const code = ['ipd', 'pathology', 'diagnostics', 'pharmacy', 'opd', 'social', 'software'].includes(String(body.code)) ? String(body.code) : ''
+  const code = ['ipd', 'pathology', 'diagnostics', 'pharmacy', 'opd', 'social', 'software', 'connect'].includes(String(body.code)) ? String(body.code) : ''
   const action = body.action === 'order' ? 'order' : 'quote'
   if (!businessId) return json({ error: 'businessId required' }, 400)
-  if (!code) return json({ error: "code must be 'ipd', 'pathology', 'diagnostics', 'pharmacy', 'opd', 'social' or 'software'" }, 400)
+  if (!code) return json({ error: "code must be 'ipd', 'pathology', 'diagnostics', 'pharmacy', 'opd', 'social', 'connect' or 'software'" }, 400)
 
   const who = caller(req)
   if (!who) return json({ error: 'Please sign in.' }, 401)
@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
   }
 
   const { data: b, error: bErr } = await db.from('businesses')
-    .select('id, name, vertical, status, months_paid, term_start, term_end, lab_categories, plan_kind')
+    .select('id, name, vertical, status, months_paid, term_start, term_end, lab_categories, plan_kind, pricing_model')
     .eq('id', businessId).maybeSingle()
   if (bErr) return json({ error: bErr.message }, 500)
   if (!b) return json({ error: 'no such business' }, 404)
@@ -66,6 +66,13 @@ Deno.serve(async (req) => {
   const diagnostic = ((b.lab_categories ?? []) as string[]).some(c => c === 'radiology' || c === 'cardiology')
   if (isLab ? !(code === 'pharmacy' || (code === 'opd' && !diagnostic)) : !['clinic', 'hospital'].includes(String(b.vertical)) || code === 'opd') {
     return json({ error: 'not_offered', message: code === 'opd' && diagnostic ? 'OPD is already part of a diagnostic centre’s plan.' : 'This add-on is not offered for your kind of business.' }, 409)
+  }
+  // 0348: Patient Connect is for the simple price list, and replaces the separate website add-on there.
+  if (code === 'connect' && b.pricing_model !== 'packages') {
+    return json({ error: 'not_offered', message: 'Patient Connect is not offered on your current plan.' }, 409)
+  }
+  if (code === 'social' && b.pricing_model === 'packages') {
+    return json({ error: 'not_offered', message: 'Your website and own WhatsApp number are one add-on: Patient Connect.' }, 409)
   }
   // 0309: on the marketing plan, the software add-ons come after the OPD plan.
   const onMarketing = b.plan_kind === 'marketing'
@@ -97,7 +104,7 @@ Deno.serve(async (req) => {
   // ── Not already on ──
   const { data: current } = await db.rpc('sehat_business_addons', { p_business: businessId })
   const have = ((current ?? []) as string[])
-  if (have.includes(code)) return json({ error: 'already_active', message: 'This add-on is already on.' }, 409)
+  if (have.includes(code === 'connect' ? 'social' : code)) return json({ error: 'already_active', message: 'This add-on is already on.' }, 409)
 
   // ── The difference it makes to this term's price ──
   const termMonths = [1, 6, 12].includes(Number(b.months_paid)) ? Number(b.months_paid) : 1
@@ -172,8 +179,11 @@ Deno.serve(async (req) => {
     tax_total: tax.taxTotal,
     place_of_supply: tax.placeOfSupply,
     subscription_amount: 0,
-    whatsapp_addon: false,
-    plan_addons: code === 'software' ? have : [...have, code],
+    // 0348: Patient Connect is the own-number WhatsApp (Pro) and the full website: fulfilment
+    // switches the WhatsApp plan on from these two, and the website through 'social'.
+    whatsapp_addon: code === 'connect',
+    whatsapp_plan: code === 'connect' ? 'pro' : null,
+    plan_addons: code === 'software' ? have : [...have, code === 'connect' ? 'social' : code],
     // 0309: the OPD plan's tier, so fulfilment moves the business to it.
     plan_tier: code === 'software' ? after.tier : null,
     coupon_discount: 0,

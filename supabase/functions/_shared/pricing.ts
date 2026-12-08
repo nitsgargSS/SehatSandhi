@@ -385,12 +385,14 @@ export async function resolveModules(
 }
 
 // ── 0272: plans by doctors, and add-ons ─────────────────────────────────────
-export interface PlanQuoteLine { kind: 'plan' | 'doctors' | 'staff' | 'addon' | 'bundle'; code?: string; label: string; monthly: number; amount: number }
+export interface PlanQuoteLine { kind: 'plan' | 'doctors' | 'staff' | 'addon' | 'bundle' | 'beds'; code?: string; label: string; monthly: number; amount: number }
 export interface PlanQuote {
   live: boolean; family: string; tier: string; tier_label: string
   doctors: number; doctors_included: number; staff: number; staff_included: number; beds: number
   addons: string[]; bundle_pct: number; monthly: number; months: number; factor: number
   lines: PlanQuoteLine[]; total: number
+  /** 0348: 'packages' for a business on the simple price list (legacy ones have none). */
+  model?: string; package?: string; extras?: string[]
 }
 
 /** The plan quote (sehat_plan_quote), or null when the plans are not live or do not price this business type. */
@@ -779,8 +781,8 @@ export async function computePrice(
       .select('complimentary').eq('business_id', businessId).maybeSingle()
     waComplimentary = Boolean((wa as { complimentary?: boolean } | null)?.complimentary)
   }
-  const whatsappSelected = byType && Boolean(extra.whatsapp) && !waComplimentary
-  const waPlan: 'basic' | 'pro' = extra.whatsappPlan === 'pro' ? 'pro' : 'basic'
+  let whatsappSelected = byType && Boolean(extra.whatsapp) && !waComplimentary
+  let waPlan: 'basic' | 'pro' = extra.whatsappPlan === 'pro' ? 'pro' : 'basic'
 
   // 0178: the paid in-clinic test add-ons this business keeps renew with the
   // plan, at today's price per month × the term's months.
@@ -809,6 +811,16 @@ export async function computePrice(
     })
   }
 
+  // 0348: on the simple price list WhatsApp is not a separate purchase. Every
+  // package includes the shared number (the 200 free messages a month, then the
+  // wallet); Patient Connect, an extra, is the own number — Pro — and its price is
+  // already a line of the quote, so no WhatsApp fee is added on top.
+  const packagesModel = Boolean(byType && planQuote && planQuote.model === 'packages')
+  if (packagesModel && planQuote) {
+    whatsappSelected = true
+    waPlan = planQuote.extras?.includes('connect') ? 'pro' : 'basic'
+  }
+
   if (byType && planQuote) {
     // The plan (and extra doctors and staff) is the subscription — a negotiated
     // price still wins, and the coupon touches only this; the add-ons follow.
@@ -817,7 +829,7 @@ export async function computePrice(
     const addonLines = planQuote.lines.filter(l => l.kind === 'addon' || l.kind === 'bundle')
     subscriptionTotal = customMonthly !== null ? customMonthly * months : subLines.reduce((t, l) => t + l.amount, 0)
     addonTotal = addonLines.reduce((t, l) => t + l.amount, 0)
-    whatsappTotal = !whatsappSelected ? 0 : waPlan === 'pro' ? (term?.whatsapp_pro_price ?? 0) : (term?.whatsapp_price ?? 0)
+    whatsappTotal = packagesModel || !whatsappSelected ? 0 : waPlan === 'pro' ? (term?.whatsapp_pro_price ?? 0) : (term?.whatsapp_price ?? 0)
     couponRes = await resolveCoupon(supabase, extra.couponCode, { businessId: businessId ?? null, subscription: subscriptionTotal, months })
     const discount = couponRes.coupon?.discount ?? 0
     if (customMonthly !== null) lineItems.push({ label: `Sehatsandhi subscription (agreed price) — ${termName}`, amount: subscriptionTotal })
