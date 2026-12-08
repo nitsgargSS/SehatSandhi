@@ -159,6 +159,13 @@ const oops = (e: { message: string } | null) => { if (e) throw new Error(e.messa
 
 // ── Finding somebody ────────────────────────────────────────────────────────
 
+/** 0356: a ready-made list — 'returning' (two or more visits) or 'lapsed' (not seen for six months). */
+export async function patientSegment(businessId: string, segment: 'returning' | 'lapsed'): Promise<PatientSearchResult[]> {
+  const { data, error } = await supabase.rpc('sehat_patient_segment', { p_business: businessId, p_segment: segment })
+  oops(error)
+  return (data ?? []) as PatientSearchResult[]
+}
+
 /** Name, phone or file number, across this caller's own clinics. */
 export async function searchPatients(query: string, businessId?: string): Promise<PatientSearchResult[]> {
   const q = query.trim()

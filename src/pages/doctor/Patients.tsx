@@ -9,7 +9,7 @@ import { BIZ } from '../business/shared'
 import { supabase } from '../../lib/supabase'
 import { Spinner } from '../../components/Loading'
 import {
-  searchPatients, getPatientSummary, getVisits, getVitals, getAllergies,
+  searchPatients, patientSegment, getPatientSummary, getVisits, getVitals, getAllergies,
   getConditions, getMedications, addVisit, updateVisit, staffNames, setPatientAddress, addVital, addAllergy, addCondition, resolveCondition, HISTORY_SUGGESTIONS,
   addMedication, stopMedication, registerPatient, grantRecordingConsent, withdrawRecordingConsent,
   getSpecialityFields, getFindings, saveFindings, getPractitionerSpeciality,
@@ -147,12 +147,23 @@ export default function Patients({ businessId, practitionerId, doctorId, openMem
 }) {
   // 0277: a pathology lab registers patients without OPD.
   const [opdOn, setOpdOn] = useState(true)
+  const [isLab, setIsLab] = useState(false)
   useEffect(() => {
     Promise.all([getModuleAccess(businessId), supabase.from('businesses').select('vertical').eq('id', businessId).maybeSingle()])
-      .then(([m, b]) => setOpdOn(b.data?.vertical !== 'lab' || m.opd))
+      .then(([m, b]) => { setIsLab(b.data?.vertical === 'lab'); setOpdOn(b.data?.vertical !== 'lab' || m.opd) })
       .catch(() => setOpdOn(true))
   }, [businessId])
   const [query, setQuery] = useState('')
+  // 0356: a lab's two ready-made lists — returning customers, and those not seen for six months.
+  const [segment, setSegment] = useState<'' | 'returning' | 'lapsed'>('')
+  const [segRows, setSegRows] = useState<PatientSearchResult[] | null>(null)
+  useEffect(() => {
+    if (!segment) { setSegRows(null); return }
+    let live = true
+    setSegRows(null)
+    patientSegment(businessId, segment).then(r => { if (live) { setSegRows(r); setSelected(null) } }, e => { if (live) setError((e as Error).message) })
+    return () => { live = false }
+  }, [segment, businessId])
   const [results, setResults] = useState<PatientSearchResult[]>([])
   const [searching, setSearching] = useState(false)
   const [registering, setRegistering] = useState(false)
@@ -241,6 +252,15 @@ export default function Patients({ businessId, practitionerId, doctorId, openMem
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div style={card}>
+        {isLab && (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
+            <span style={{ fontSize: 12, color: BIZ.muted, fontWeight: 700 }}>Lists:</span>
+            {([['returning', 'Returning customers'], ['lapsed', 'Not seen for 6 months']] as ['returning' | 'lapsed', string][]).map(([k, lbl]) => (
+              <button key={k} type="button" onClick={() => { setSegment(segment === k ? '' : k); setQuery(''); setSelected(null) }}
+                style={{ ...btn(segment === k), fontSize: 12.5 }}>{lbl}{segment === k && segRows ? ` (${segRows.length})` : ''}</button>
+            ))}
+          </div>
+        )}
         {/* Only offered to clinical staff. Reception searching by disease would
             be a list of every HIV or psychiatric patient in the clinic, so the
             RPC refuses it and the tab is not drawn. */}
@@ -268,7 +288,7 @@ export default function Patients({ businessId, practitionerId, doctorId, openMem
           <Search className="w-4 h-4" style={{ color: BIZ.muted, flex: '0 0 auto' }} />
           <input
             value={query}
-            onChange={e => { setQuery(e.target.value); if (e.target.value.trim().length >= 2) setSelected(null) }}
+            onChange={e => { setQuery(e.target.value); if (e.target.value.trim().length >= 2) { setSelected(null); setSegment('') } }}
             placeholder={mode === 'diagnosis'
               ? 'Any words — surgery, diagnosis, implant, drug, instruction… (e.g. "lap chole", "mesh", "no lifting")'
               : 'Search by name, phone number or file number…'}
@@ -350,9 +370,15 @@ export default function Patients({ businessId, practitionerId, doctorId, openMem
         </div>
       )}
 
-      {!selected && mode === 'name' && results.length > 0 && (
+      {!selected && segment && segRows !== null && segRows.length === 0 && (
+        <div style={{ ...card, fontSize: 13.5, color: BIZ.muted }}>
+          {segment === 'returning' ? 'No returning customers yet — a patient appears here from their second visit.' : 'Nobody has gone more than six months without a visit.'}
+        </div>
+      )}
+
+      {!selected && (segment ? (segRows?.length ?? 0) > 0 : mode === 'name' && results.length > 0) && (
         <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
-          {results.map((r, i) => (
+          {(segment ? segRows ?? [] : results).map((r, i) => (
             <button
               key={r.patient_member_id}
               onClick={() => { { setFocusVisit(null); setSelected(r.patient_member_id) }; logAccess(businessId, r.patient_member_id, 'view') }}
