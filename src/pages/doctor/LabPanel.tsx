@@ -9,7 +9,7 @@ import {
   createOrder, getOrders, getOrder, markCollected, assignCollector, cancelOrder, getResults, getPreviousValues,
   saveResults, approveOrder, sendReport, rangeText, STATUS_LABEL,
   getFollowups, followupAction, getCrmSummary, getSegment, setRepeatDays, reminderLink,
-  getUploads, uploadReport, sendUpload, testVisible, CATEGORY_LABEL, DIAGNOSTIC_GROUPS, acceptOrder, withdrawReferral,
+  getUploads, uploadReport, sendUpload, setOrderReferrer, getReferrerInfo, markSharedWithReferrer, attachPrescription, getOrderFiles, orderFileUrl, ReferrerInfo, OrderFile, testVisible, CATEGORY_LABEL, DIAGNOSTIC_GROUPS, acceptOrder, withdrawReferral,
   type LabCategory,
   LabTest, LabPackage, LabOrder, LabParameter, OrderStatus, ParamKind, LabFollowup, CrmSummary, Segment, UploadedReport,
 } from '../../lib/labApi'
@@ -327,6 +327,11 @@ function NewOrder({ businessId, tests, packages, onCreated, goTests, canManage, 
   const [fee, setFee] = useState('')
   const [urgent, setUrgent] = useState(false)
   const [referredBy, setReferredBy] = useState('')
+  // 0354: the referring doctor's contact, the patient's agreement to share, and the prescription
+  const [docPhone, setDocPhone] = useState('')
+  const [docEmail, setDocEmail] = useState('')
+  const [shareOk, setShareOk] = useState(false)
+  const [rxFiles, setRxFiles] = useState<File[]>([])
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -366,6 +371,15 @@ function NewOrder({ businessId, tests, packages, onCreated, goTests, canManage, 
         memberId, testIds, packageIds, collection: home ? 'home' : 'lab', address, slot: slot ? new Date(slot).toISOString() : null,
         homeFee: home ? (fee === '' ? defaultFee : Number(fee)) : null, priority: urgent ? 'urgent' : 'routine', notes, referredBy,
       })
+      // 0354: the order exists; the extras are added now, and a failure here must not lose it.
+      const warn: string[] = []
+      if (docPhone.trim() || docEmail.trim()) {
+        try { await setOrderReferrer(id, { phone: docPhone, email: docEmail, consent: shareOk }) } catch (e) { warn.push(`Doctor's contact not saved: ${(e as Error).message}`) }
+      }
+      if (rxFiles.length) {
+        try { await attachPrescription(rxFiles, { businessId, memberId, orderId: id }) } catch (e) { warn.push(`Prescription not attached: ${(e as Error).message}`) }
+      }
+      if (warn.length) window.alert(`The order is saved.\n\n${warn.join('\n')}\n\nYou can add them again from the order.`)
       onCreated(id)
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
@@ -433,6 +447,22 @@ function NewOrder({ businessId, tests, packages, onCreated, goTests, canManage, 
 
       <div className="grid sm:grid-cols-3 gap-2">
         <input className="input-field" placeholder="Referred by (doctor)" value={referredBy} onChange={e => setReferredBy(e.target.value)} />
+        {referredBy.trim() && (
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input className="input-field" type="tel" placeholder="Doctor's WhatsApp number (optional)" value={docPhone} onChange={e => setDocPhone(e.target.value)} />
+            <input className="input-field" type="email" placeholder="Doctor's email (optional)" value={docEmail} onChange={e => setDocEmail(e.target.value)} />
+            {(docPhone.trim() || docEmail.trim()) && (
+              <label className="sm:col-span-2 text-xs text-gray-600 flex items-start gap-2">
+                <input type="checkbox" className="mt-0.5" checked={shareOk} onChange={e => setShareOk(e.target.checked)} />
+                <span>The patient agrees that this report may be shared with the referring doctor. You choose when to send it, after the report is signed.</span>
+              </label>
+            )}
+          </div>
+        )}
+        <label className="text-xs text-gray-500 block">Doctor's prescription (photo or PDF, optional)
+          <input type="file" multiple accept="application/pdf,image/*" className="block mt-1 text-sm"
+            onChange={e => setRxFiles(Array.from(e.target.files ?? []))} />
+        </label>
         <input className="input-field sm:col-span-2" placeholder="Notes (fasting, etc.)" value={notes} onChange={e => setNotes(e.target.value)} />
       </div>
       <label className="text-sm flex items-center gap-2"><input type="checkbox" checked={urgent} onChange={e => setUrgent(e.target.checked)} /> Urgent</label>
@@ -459,8 +489,13 @@ function OrderDetail({ orderId, businessId, canManage, canResults, canApprove, o
   const [collectedBy, setCollectedBy] = useState<string | null>(null)
   const [cancelWhy, setCancelWhy] = useState<string | null>(null)
   const [uploads, setUploads] = useState<UploadedReport[]>([])
+  // 0354: the referring doctor and the prescription kept with the order
+  const [refInfo, setRefInfo] = useState<ReferrerInfo | null>(null)
+  const [rxList, setRxList] = useState<OrderFile[]>([])
   const load = useCallback(() => {
     getOrder(orderId).then(setO).catch(e => setErr((e as Error).message))
+    getReferrerInfo(orderId).then(setRefInfo).catch(() => setRefInfo(null))
+    getOrderFiles(orderId).then(setRxList).catch(() => setRxList([]))
     if (canResults) getUploads(businessId, { orderId }).then(setUploads).catch(() => setUploads([]))
   }, [orderId, businessId, canResults])
   useEffect(load, [load])
@@ -574,6 +609,53 @@ function OrderDetail({ orderId, businessId, canManage, canResults, canApprove, o
             <button disabled={busy} className="text-teal-700" onClick={() => run(async () => { const r = await sendUpload(u.id); return r.whatsapp ? 'Sent on WhatsApp.' : `Not sent${r.errors?.length ? `: ${r.errors[0]}` : ''}.` })}>Resend</button>
           </div>
         ))}
+        {/* 0354: the prescription this order came with, and sharing the signed report with the referring doctor. */}
+        {(rxList.length > 0 || o.status !== 'cancelled') && (
+          <div className="text-xs text-gray-600 flex flex-wrap gap-2 items-center">
+            <span className="font-semibold">Prescription:</span>
+            {rxList.length === 0 && <span className="text-gray-400">none attached</span>}
+            {rxList.map((f, i) => (
+              <button key={f.id} className="text-teal-700 underline" onClick={async () => { const u = await orderFileUrl(f.storage_path); if (u) window.open(u, '_blank', 'noopener') }}>
+                Open {i + 1}
+              </button>
+            ))}
+            {o.status !== 'cancelled' && rxList.length < 5 && (
+              <label className="text-teal-700 underline cursor-pointer">
+                {rxList.length ? 'Add another' : 'Attach'}
+                <input type="file" multiple accept="application/pdf,image/*" className="hidden" onChange={e => {
+                  const files = Array.from(e.target.files ?? []); e.target.value = ''
+                  if (!files.length) return
+                  run(async () => { await attachPrescription(files, { businessId, memberId: o.patient_member_id, orderId: o.id }); return 'Prescription attached.' })
+                }} />
+              </label>
+            )}
+          </div>
+        )}
+        {refInfo && (refInfo.referred_by || refInfo.phone || refInfo.email) && (
+          <div className="text-xs text-gray-600 border border-gray-100 rounded-lg p-2 space-y-1">
+            <div>Referring doctor: <b>{refInfo.referred_by ?? '—'}</b>{refInfo.phone ? ` · ${refInfo.phone}` : ''}{refInfo.email ? ` · ${refInfo.email}` : ''}</div>
+            {!refInfo.share
+              ? <div className="text-gray-400">The patient has not agreed to this report being shared with the doctor.</div>
+              : !rep
+              ? <div className="text-gray-400">The patient agreed. You can share the report with the doctor once it is signed.</div>
+              : (() => {
+                  const link = `${window.location.origin}/lab/${rep.token}`
+                  const text = `Lab report ${rep.report_no ?? ''} for your patient ${o.patient_name ?? ''}: ${link}`.replace(/\s+/g, ' ')
+                  const shared = () => { markSharedWithReferrer(o.id).then(() => getReferrerInfo(o.id).then(setRefInfo)).catch(e => setErr((e as Error).message)) }
+                  return (
+                    <div className="flex flex-wrap gap-3 items-center">
+                      <span>Share the signed report with the doctor:</span>
+                      {refInfo.phone && <a className="text-teal-700 underline" target="_blank" rel="noreferrer" onClick={shared}
+                        href={`https://wa.me/91${refInfo.phone}?text=${encodeURIComponent(text)}`}>WhatsApp</a>}
+                      {refInfo.email && <a className="text-teal-700 underline" onClick={shared}
+                        href={`mailto:${refInfo.email}?subject=${encodeURIComponent(`Lab report ${rep.report_no ?? ''}`)}&body=${encodeURIComponent(text)}`}>Email</a>}
+                      <button className="text-teal-700 underline" onClick={() => { navigator.clipboard?.writeText(text); shared(); setMsg('Link copied.') }}>Copy link</button>
+                      {refInfo.shared_at && <span className="text-gray-400">Last shared {dt(refInfo.shared_at)}</span>}
+                    </div>
+                  )
+                })()}
+          </div>
+        )}
         {rep && <p className="text-xs text-gray-500">Approved by {rep.approved_by_name} · {dt(rep.approved_at)} · {rep.sent_at ? `sent ${dt(rep.sent_at)} by ${rep.sent_channels.join(', ')}` : rep.send_error ? `not sent: ${rep.send_error}` : 'not sent yet'}</p>}
         {cancelWhy !== null && (
           <div className="flex gap-2">

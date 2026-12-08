@@ -1700,7 +1700,7 @@ if (!skip()) {
   r = await q(1, null, 'lab', 3, 5, 0, 'lab_diagnostic')
   expectEq('a Diagnostic Centre with a third doctor: ₹3,000 + ₹500 (0348)', Number(r.monthly), 3500)
   r = await q(1, ['opd'], 'lab', 1, 5, 0, 'lab_pathology')
-  expectEq('a pathology lab (₹1,500, 0348) adds OPD for ₹1,000', Number(r.monthly), 2500)
+  expectEq('OPD is no longer sold to a pathology lab (0353): still ₹1,500', Number(r.monthly), 1500)
   r = await q(1, ['opd'], 'lab', 2, 5, 0, 'lab_diagnostic')
   expectEq('a diagnostic centre is not charged for OPD — it is in the plan', Number(r.monthly), 3000)
   r = await q(1, ['opd'], 'clinic', 2, 3, 0, null)
@@ -1887,14 +1887,14 @@ if (!skip()) {
     (await raw(`select count(*)::int n from lab_tests t join lab_catalogue c on c.code = t.catalogue_code
                  where c.category <> 'pathology' and t.category is distinct from c.category`))[0].n, 0)
 
-  // 0277: a diagnostic centre runs an OPD; a pathology lab keeps patients without one.
+  // 0277 / 0353: a lab keeps its patients, with no OPD.
   const LAB = (await raw(`select id from businesses where vertical = 'lab' limit 1`))[0]
   if (LAB) await inRollback(async () => {
     await db.query(`set local role authenticated`)
     await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.admin, role: 'authenticated', email: emails.admin })])
     await db.query(`select sehat_set_lab_tests($1, array['radiology','cardiology'])`, [LAB.id])
     await db.query('reset role')
-    expectEq('a lab that becomes a diagnostic centre gets OPD', (await db.query(`select opd_module from businesses where id = $1`, [LAB.id])).rows[0].opd_module, true)
+    expectEq('a lab that becomes a diagnostic centre gets no OPD (0353)', (await db.query(`select opd_module from businesses where id = $1`, [LAB.id])).rows[0].opd_module, false)
     await db.query(`set local role authenticated`)
     await db.query(`select sehat_set_lab_tests($1, array['pathology'])`, [LAB.id])
     await db.query('reset role')
@@ -2622,6 +2622,71 @@ if (!skip()) {
     const short = (await db.query(`select sehat_pharmacy_bill_preview($1, $2::jsonb, 0) p`, [BIZ.id, JSON.stringify([{ item_id: b, qty: 999 }])])).rows[0].p
     expectEq('a quantity above the stock is flagged as short', short.short, true)
     await db.query('reset role')
+  })
+}
+// 0353 — a lab has no OPD unless an admin gives it.
+sec('lab no opd')
+if (!skip()) {
+  await inRollback(async () => {
+    const id = (await db.query(`insert into businesses (name, vertical, status, phone, opd_module) values ('[TEST] lab no OPD', 'lab', 'pending', '9000077731', true) returning id`)).rows[0].id
+    expectEq('a lab cannot be created with OPD on', (await db.query(`select opd_module from businesses where id = $1`, [id])).rows[0].opd_module, false)
+    await db.query(`update businesses set opd_module = true where id = $1`, [id])
+    expectEq('…nor switched on by an update', (await db.query(`select opd_module from businesses where id = $1`, [id])).rows[0].opd_module, false)
+    await db.query(`update businesses set free_addons = array['opd'] where id = $1`, [id])
+    expectEq('…but an admin-granted free OPD turns it on', (await db.query(`select opd_module from businesses where id = $1`, [id])).rows[0].opd_module, true)
+    const c = (await db.query(`insert into businesses (name, vertical, status, phone, opd_module) values ('[TEST] clinic OPD', 'clinic', 'pending', '9000077732', true) returning id`)).rows[0].id
+    expectEq('a clinic is not affected', (await db.query(`select opd_module from businesses where id = $1`, [c])).rows[0].opd_module, true)
+  })
+}
+// 0354 — the prescription on a lab order, and sharing with the referring doctor.
+sec('lab referrer')
+if (!skip()) {
+  const LAB2 = (await raw(`select b.id, (select bp.patient_member_id from business_patients bp where bp.business_id = b.id limit 1) member
+                             from businesses b where b.vertical = 'lab' and exists (select 1 from business_patients bp where bp.business_id = b.id) limit 1`))[0]
+  if (!LAB2) record('a lab with a patient exists for the referrer tests', false, 'none')
+  else await inRollback(async () => {
+    const asAdmin = async () => {
+      await db.query(`set local role authenticated`)
+      await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.admin, role: 'authenticated', email: emails.admin })])
+    }
+    await db.query(`update businesses set lab_module = true where id = $1`, [LAB2.id])
+    const ord = (await db.query(`insert into lab_orders (business_id, order_no, patient_member_id, source, referred_by) values ($1, 'T-0354', $2, 'desk', 'Dr Test') returning id`, [LAB2.id, LAB2.member])).rows[0].id
+    await asAdmin()
+    await db.query(`select sehat_lab_order_referrer($1, '98765 43210', 'Doc@Example.com', true)`, [ord])
+    let info = (await db.query(`select sehat_lab_order_referrer_info($1) i`, [ord])).rows[0].i
+    expectEq('the referring doctor\'s contact and the patient\'s agreement are saved', [info.phone, info.email, info.share], ['9876543210', 'doc@example.com', true])
+    await db.query(`select sehat_lab_order_referrer($1, null, null, true)`, [ord])
+    info = (await db.query(`select sehat_lab_order_referrer_info($1) i`, [ord])).rows[0].i
+    expectEq('agreement with nowhere to send it does not count', info.share, false)
+    await db.query(`select sehat_lab_order_referrer($1, '9876543210', null, true)`, [ord])
+    await db.query(`select sehat_lab_order_mark_shared($1)`, [ord])
+    info = (await db.query(`select sehat_lab_order_referrer_info($1) i`, [ord])).rows[0].i
+    expectEq('sharing is recorded once the patient has agreed', info.shared_at !== null, true)
+    await db.query(`select sehat_lab_order_referrer($1, '9876543210', null, false)`, [ord])
+    await db.query('savepoint rs')
+    let refused = false
+    try { await db.query(`select sehat_lab_order_mark_shared($1)`, [ord]) } catch { refused = true }
+    await db.query('rollback to savepoint rs')
+    expectEq('…and refused without the patient\'s agreement', refused, true)
+    // the prescription
+    const path = `${LAB2.id}/${LAB2.member}/rx-test.jpg`
+    await db.query(`select sehat_lab_order_attach($1, $2, 'image/jpeg', 1234)`, [ord, path])
+    const files = (await db.query(`select * from sehat_lab_order_files($1)`, [ord])).rows
+    expectEq('a prescription is attached to the order', files.length, 1)
+    await db.query('savepoint rs2')
+    let bad = false
+    try { await db.query(`select sehat_lab_order_attach($1, $2, 'image/jpeg', 10)`, [ord, `${LAB2.id}/00000000-0000-0000-0000-000000000000/x.jpg`]) } catch { bad = true }
+    await db.query('rollback to savepoint rs2')
+    expectEq('a file outside the patient\'s folder is refused', bad, true)
+    await db.query(`select set_config('request.jwt.claims','',true)`)
+    await db.query('reset role')
+    const reports = (await db.query(`select count(*)::int n from lab_uploaded_reports where order_id = $1`, [ord])).rows[0].n
+    expectEq('a prescription never becomes a report', reports, 0)
+    // 0355: a second order at a lab is a second visit.
+    const before = (await db.query(`select coalesce(visit_count, 0) n from business_patients where business_id = $1 and patient_member_id = $2`, [LAB2.id, LAB2.member])).rows[0].n
+    await db.query(`insert into lab_orders (business_id, order_no, patient_member_id, source) values ($1, 'T-0355', $2, 'desk')`, [LAB2.id, LAB2.member])
+    const after = (await db.query(`select coalesce(visit_count, 0) n, last_seen_at from business_patients where business_id = $1 and patient_member_id = $2`, [LAB2.id, LAB2.member])).rows[0]
+    expectEq('an order at a lab counts as a visit', [Number(after.n), after.last_seen_at !== null], [Number(before) + 1, true])
   })
 }
 sec('integrity')

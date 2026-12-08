@@ -243,6 +243,49 @@ export async function createOrder(businessId: string, o: NewLabOrder): Promise<s
 
 const toOrder = (r: Record<string, unknown>) => ({ ...(r as unknown as LabOrder), home_fee: Number(r.home_fee ?? 0) })
 
+// ── 0354: the referring doctor, and the prescription on an order ───────────
+
+export interface ReferrerInfo { referred_by: string | null; phone: string | null; email: string | null; share: boolean; shared_at: string | null }
+export interface OrderFile { id: string; storage_path: string; mime: string | null; size_bytes: number | null; created_at: string; created_by_name: string | null }
+
+/** The referring doctor's WhatsApp number / email, and whether the patient agreed to the report being shared with them. */
+export async function setOrderReferrer(orderId: string, o: { phone?: string; email?: string; consent: boolean }): Promise<void> {
+  const { error } = await supabase.rpc('sehat_lab_order_referrer', { p_order: orderId, p_phone: o.phone ?? null, p_email: o.email ?? null, p_consent: o.consent })
+  oops(error)
+}
+export async function getReferrerInfo(orderId: string): Promise<ReferrerInfo | null> {
+  const { data, error } = await supabase.rpc('sehat_lab_order_referrer_info', { p_order: orderId })
+  oops(error)
+  return (data as ReferrerInfo | null) ?? null
+}
+export async function markSharedWithReferrer(orderId: string): Promise<void> {
+  const { error } = await supabase.rpc('sehat_lab_order_mark_shared', { p_order: orderId })
+  oops(error)
+}
+/** Attach the doctor's prescription (a photo or PDF) to an order. Kept for the lab's staff; never a report. */
+export async function attachPrescription(files: File[], o: { businessId: string; memberId: string; orderId: string }): Promise<void> {
+  const prep = await prepareUpload(files)
+  const file = prep.file
+  const clean = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80)
+  const path = `${o.businessId}/${o.memberId}/rx-${crypto.randomUUID()}-${clean}`
+  const { error: upErr } = await supabase.storage.from('patient-documents').upload(path, file, { contentType: file.type, upsert: false })
+  if (upErr) throw new Error(upErr.message)
+  const { error } = await supabase.rpc('sehat_lab_order_attach', { p_order: o.orderId, p_storage_path: path, p_mime: file.type, p_size: file.size })
+  if (error) {
+    await supabase.storage.from('patient-documents').remove([path]).catch(() => undefined)
+    throw new Error(error.message)
+  }
+}
+export async function getOrderFiles(orderId: string): Promise<OrderFile[]> {
+  const { data, error } = await supabase.rpc('sehat_lab_order_files', { p_order: orderId })
+  oops(error)
+  return (data ?? []) as OrderFile[]
+}
+export async function orderFileUrl(path: string): Promise<string | null> {
+  const { data } = await supabase.storage.from('patient-documents').createSignedUrl(path, 600)
+  return data?.signedUrl ?? null
+}
+
 export async function getOrders(businessId: string, opts: { memberId?: string; statuses?: OrderStatus[]; since?: string } = {}): Promise<LabOrder[]> {
   let q = supabase.from('lab_order_detail').select('*').eq('business_id', businessId)
   if (opts.memberId) q = q.eq('patient_member_id', opts.memberId)
