@@ -35,6 +35,8 @@ const OWN = [
 
 export default function WebsitePlans({ catalogue }: { catalogue?: PlanCatalogue | null }) {
   const socialPrice = catalogue?.addons.find(a => a.code === 'social')?.monthly_price ?? OWN_NAME_PRICE
+  // 0348: on the simple price list the own WhatsApp number and the website are one extra, Patient Connect.
+  const connectPrice = catalogue && catalogue.packages.length === 3 ? (catalogue.extras.find(a => a.code === 'connect')?.price_pkg ?? null) : null
   const card = { borderRadius: 20, padding: 'clamp(20px,5vw,28px)', display: 'flex', flexDirection: 'column' as const, gap: 12 }
   const item = (t: string, light = false) => (
     <li key={t} style={{ display: 'flex', gap: 9, alignItems: 'flex-start', fontSize: 14.5, lineHeight: 1.5, color: light ? '#fff' : BIZ.ink }}>
@@ -55,7 +57,7 @@ export default function WebsitePlans({ catalogue }: { catalogue?: PlanCatalogue 
         Every listing gets a free page. Take WhatsApp Pro, your own website, or both — on their own, or with the clinic
         software. Add the software, IPD or lab any time from your dashboard.
       </p>
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className={`grid gap-4 ${connectPrice !== null ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
         <div style={{ ...card, background: '#fff', border: `1px solid ${BIZ.border}` }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: BIZ.green }}><Globe className="w-5 h-5" />
             <span style={{ fontSize: 13, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase' }}>Free with every listing</span></div>
@@ -63,6 +65,17 @@ export default function WebsitePlans({ catalogue }: { catalogue?: PlanCatalogue 
           <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 8 }}>{FREE.map(t => item(t))}</ul>
           <div style={{ marginTop: 'auto', fontSize: 28, fontWeight: 800, color: BIZ.ink }}>₹0</div>
         </div>
+        {connectPrice !== null ? (
+          <div style={{ ...card, background: BIZ.green, boxShadow: '0 30px 60px -30px rgba(14,159,110,.6)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#d6f2e6' }}><Sparkles className="w-5 h-5" />
+              <span style={{ fontSize: 13, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase' }}>Patient Connect</span></div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: '#fff' }}>Your own WhatsApp number and website</div>
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 8 }}>{[...WHATSAPP, ...OWN].map(t => item(t, true))}</ul>
+            <p style={{ fontSize: 12.5, color: '#d6f2e6', margin: 0 }}>WhatsApp messages are billed by Meta to your own card. With any package, or on its own.</p>
+            {price(connectPrice, true)}
+          </div>
+        ) : (
+          <>
         <div style={{ ...card, background: '#fff', border: `2px solid ${BIZ.green}` }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: BIZ.green }}><MessageCircle className="w-5 h-5" />
             <span style={{ fontSize: 13, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase' }}>WhatsApp Pro</span></div>
@@ -71,13 +84,15 @@ export default function WebsitePlans({ catalogue }: { catalogue?: PlanCatalogue 
           <p style={{ fontSize: 12.5, color: BIZ.mutedWarm, margin: 0 }}>Messages are billed by Meta to your own card.</p>
           {price(WHATSAPP_PRO_PRICE)}
         </div>
-        <div style={{ ...card, background: BIZ.green, boxShadow: '0 30px 60px -30px rgba(14,159,110,.6)' }}>
+          <div style={{ ...card, background: BIZ.green, boxShadow: '0 30px 60px -30px rgba(14,159,110,.6)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#d6f2e6' }}><Sparkles className="w-5 h-5" />
             <span style={{ fontSize: 13, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase' }}>Social media & website</span></div>
           <div style={{ fontSize: 22, fontWeight: 800, color: '#fff' }}>Your own website</div>
           <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 8 }}>{OWN.map(t => item(t, true))}</ul>
           {price(socialPrice, true)}
         </div>
+          </>
+        )}
       </div>
       <p style={{ textAlign: 'center', marginTop: 18, fontSize: 14.5 }}>
         <a href="https://www.sneyeshospital.com" target="_blank" rel="noreferrer" style={{ color: BIZ.green, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>

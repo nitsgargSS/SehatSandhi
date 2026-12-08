@@ -283,6 +283,24 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
   const [planKind, setPlanKind] = useState<'software' | 'marketing'>('software')
   const marketing = tiered && coreVertical && planKind === 'marketing'
   const coreAddons = (catalogue?.addons ?? []).filter(a => (marketing ? ['social'] : ['ipd', 'pathology', 'diagnostics', 'pharmacy', 'social']).includes(a.code))
+  // 0348: the simple price list — three packages and their extras — whenever the
+  // catalogue has it (before that migration the old choices below still work).
+  const packageRows = catalogue?.packages ?? []
+  const pkgMode = tiered && coreVertical && packageRows.length === 3
+  const [pkg, setPkg] = useState<'clinic' | 'clinic_plus' | 'hospital'>('clinic')
+  useEffect(() => { setPkg(vertical === 'hospital' ? 'hospital' : 'clinic') }, [vertical])
+  const pkgRow = packageRows.find(p => p.code === 'pkg_' + pkg)
+  const pkgHasIpd = (pkgRow?.includes ?? []).includes('ipd')
+  // What this package can take as an extra: Diagnostics with IPD, Pharmacy without it, Patient Connect always.
+  const extraRows = !pkgMode || marketing ? [] : (catalogue?.extras ?? []).filter(a =>
+    a.code === 'connect' || (a.code === 'diagnostics' && pkgHasIpd) || (a.code === 'pharmacy' && !pkgHasIpd))
+  const choosePackage = (k: 'clinic' | 'clinic_plus' | 'hospital' | 'connect') => {
+    if (k === 'connect') { chooseKind('marketing'); return }
+    setPlanKind('software'); setPkg(k)
+    setPlanAddons(prev => prev.filter(c => c === 'connect' || (c === 'diagnostics' && k !== 'clinic') || (c === 'pharmacy' && k === 'clinic')))
+  }
+  // Patient Connect, alone or as an extra, is the own WhatsApp number: it needs the number.
+  const wantsPro = pkgMode ? (marketing || planAddons.includes('connect')) : (whatsapp && waPlan === 'pro')
   const chooseKind = (k: 'software' | 'marketing') => {
     setPlanKind(k)
     if (k === 'marketing') {
@@ -386,6 +404,7 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
         const res = await computePrice(zips, null, vertical, months, namedHospitalDoctors, tiered ? [] : modules, {
           whatsapp, whatsappPlan: waPlan, couponCode: couponCode || undefined, planAddons: tiered && coreVertical ? planAddons : undefined,
           planKind: tiered && coreVertical ? planKind : undefined,
+          package: pkgMode && !marketing ? pkg : undefined,
         })
         if (id === priceReq.current) setServerPrice(res)
       } catch {
@@ -395,7 +414,7 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
       }
     }, 250)
     return () => clearTimeout(t)
-  }, [zips, vertical, months, namedHospitalDoctors, modules, whatsapp, waPlan, couponCode, tiered, coreVertical, planAddons, planKind])
+  }, [zips, vertical, months, namedHospitalDoctors, modules, whatsapp, waPlan, couponCode, tiered, coreVertical, planAddons, planKind, pkgMode, pkg, marketing])
 
   // What the summary shows: server total when we have one, else the local sum.
   const price = serverPrice ?? localPrice
@@ -417,7 +436,7 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
     : m === 6 ? Number(catalogue.settings.months6_factor) : m === 12 ? Number(catalogue.settings.months12_factor) : m
   const typeTerms = typePriced && serverPrice?.terms?.length ? serverPrice.terms : termChoices
   const shownTerms = quote
-    ? typeTerms.map(t => {
+    ? typeTerms.filter(t => !(quote.model === 'packages' && t.months === 6)).map(t => {
         const saving = Math.round(quote.monthly * (t.months - factorFor(t.months)))
         return { ...t, price: Math.round(quote.monthly * factorFor(t.months)), savings_note: saving > 0 ? `Save ${money(saving)}` : null }
       })
@@ -697,7 +716,7 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
     try {
       const id = await saveRegistration()
       if (!id) return
-      await requestTrial(id, tiered ? planAddons : modules)
+      await requestTrial(id, tiered ? planAddons : modules, pkgMode && !marketing ? pkg : undefined)
       await supabase.rpc('sehat_signup_set_plan_choice', { p_business: id, p_months: months, p_whatsapp: false })
         .then(() => undefined, () => undefined)
       setTrialAsked(true)
@@ -723,12 +742,12 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
         setSubmitting(false)
         return
       }
-      if (marketing && !whatsapp && !planAddons.includes('social')) {
+      if (marketing && !pkgMode && !whatsapp && !planAddons.includes('social')) {
         setError('The marketing plan needs WhatsApp Pro, Social media & website, or both.')
         setSubmitting(false)
         return
       }
-      if (whatsapp && waPlan === 'pro' && !proNumberOk) {
+      if (wantsPro && !proNumberOk) {
         setError('Enter the 10-digit number you want to use for WhatsApp Pro, or choose WhatsApp Basic.')
         setSubmitting(false)
         return
@@ -741,8 +760,9 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
       const order = await createRazorpayOrder(zips, id, months, tiered ? [] : modules, {
         planAddons: tiered && coreVertical ? planAddons : undefined,
         planKind: tiered && coreVertical ? planKind : undefined,
+        package: pkgMode && !marketing ? pkg : undefined,
         whatsappPlan: waPlan,
-        whatsappProNumber: whatsapp && waPlan === 'pro' ? proDigits : undefined,
+        whatsappProNumber: wantsPro ? proDigits : undefined,
         gstin: gstinState === 'ok' ? form.gstin : undefined,
         gstLegalName: form.gst_legal_name || undefined,
         billingAddress: form.address || undefined,
@@ -757,7 +777,7 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
         order_id: order.orderId, name: 'Sehatsandhi Business',
         description: [verticalObj.label, `${zips.length} pincode${zips.length === 1 ? '' : 's'}`,
           ...(tiered
-            ? planAddons.map(c => coreAddons.find(a => a.code === c)?.label ?? c)
+            ? planAddons.map(c => coreAddons.find(a => a.code === c)?.label ?? catalogue?.extras.find(a => a.code === c)?.label ?? c)
             : modules.map(c => careModules.find(m => m.code === c)?.label ?? c)), 'monthly'].join(' · '),
         // Razorpay wants a bare 10-digit number or +91XXXXXXXXXX with nothing
         // else in it. Our field is placeholdered "+91 ", so what people type
@@ -1348,7 +1368,46 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
                       <h3 style={h3Style}>{onCommission ? 'Review & activate' : 'Review & pay'}</h3>
                       <p style={pStyle}>Confirm your listing. Your team can adjust coverage later on WhatsApp.</p>
                       {/* 0309: the OPD plan, or marketing only — software can be added later from Plan. */}
-                      {tiered && coreVertical && !onCommission && (
+                      {/* 0348: the simple price list — three packages, or Patient Connect on its own. */}
+                      {pkgMode && !onCommission && (
+                        <div style={{ marginBottom: 18 }}>
+                          <div style={{ fontSize: 15, fontWeight: 800, color: BIZ.ink, marginBottom: 10 }}>Choose your package</div>
+                          <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+                            {([
+                              ...packageRows.map(p => {
+                                const k = p.code.replace('pkg_', '') as 'clinic' | 'clinic_plus' | 'hospital'
+                                const incl = p.includes ?? []
+                                return [k, p.label, `${money(p.monthly_price)}/month`,
+                                  `Up to ${p.max_doctors} doctors · ${p.staff_included} staff logins · OPD, billing, prescriptions and records, with your listing and WhatsApp booking` +
+                                  (incl.includes('ipd') ? ` · IPD (${p.beds_included} beds), pharmacy and pathology lab` : '')] as [string, string, string, string]
+                              }),
+                              ['connect', 'Patient Connect only', `${money(catalogue?.extras.find(a => a.code === 'connect')?.price_pkg ?? 0)}/month`,
+                                'No clinic software: listed on Sehatsandhi and the WhatsApp bot, with your own WhatsApp number and your own website. Add a package any time.'] as [string, string, string, string],
+                            ]).map(([k, label, price, desc]) => {
+                              const on = k === 'connect' ? marketing : !marketing && pkg === k
+                              return (
+                                <button key={k} type="button" onClick={() => choosePackage(k as 'clinic' | 'clinic_plus' | 'hospital' | 'connect')} style={{
+                                  textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', padding: '14px 16px', borderRadius: 14, background: on ? '#f3faf6' : '#fff',
+                                  border: `2px solid ${on ? BIZ.green : '#e9e2d5'}`,
+                                }}>
+                                  <strong style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 14.5, color: BIZ.ink }}>
+                                    <span>{label}</span><span style={{ color: on ? BIZ.green : BIZ.ink, whiteSpace: 'nowrap' }}>{price}</span>
+                                  </strong>
+                                  <span style={{ display: 'block', fontSize: 12.5, color: BIZ.muted, marginTop: 6, lineHeight: 1.55 }}>{desc}</span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                          {!marketing && pkgRow && (
+                            <p style={{ fontSize: 12.5, color: BIZ.mutedWarm, margin: '10px 2px 0', lineHeight: 1.6 }}>
+                              WhatsApp on the Sehatsandhi number is included — prescriptions, bills and reports to your patients (200 free messages a month).
+                              {' '}Each doctor beyond {pkgRow.max_doctors}: {money(pkgRow.extra_doctor_price)}/month
+                              {pkgHasIpd && <> · each bed beyond {pkgRow.beds_included}: {money(catalogue?.settings.ipd_bed_price ?? 0)}/month</>}.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                      {tiered && coreVertical && !onCommission && !pkgMode && (
                         <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', marginBottom: 18 }}>
                           {([
                             ['software', 'Clinic software + listing', 'OPD queue, prescriptions, patient records and bills — with your listing on Sehatsandhi and WhatsApp booking. Add IPD, lab or pharmacy any time.'],
@@ -1482,11 +1541,14 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
                               const on = t.months === months
                               // 2 Nov 2026: one price per term — the plan (or website) and
                               // WhatsApp together — with the split below and one saving for both.
-                              const wa = whatsapp ? waPrice(t) : 0
+                              const wa = pkgMode ? 0 : whatsapp ? waPrice(t) : 0
                               const term1 = shownTerms.find(x => x.months === 1)
-                              const waSaving = whatsapp && term1 ? Math.max(0, waPrice(term1) * t.months - wa) : 0
+                              const waSaving = !pkgMode && whatsapp && term1 ? Math.max(0, waPrice(term1) * t.months - wa) : 0
                               const planSaving = quote ? Math.round(quote.monthly * (t.months - factorFor(t.months))) : 0
-                              const saveNote = quote ? (planSaving + waSaving > 0 ? `Save ${money(planSaving + waSaving)}` : null) : t.savings_note
+                              const baseNote = quote ? (planSaving + waSaving > 0 ? `Save ${money(planSaving + waSaving)}` : null) : t.savings_note
+                              // The free first month counts inside the year, not on top of it.
+                              const saveNote = pkgMode && trialDays > 0 && t.months === 12
+                                ? `${baseNote ? baseNote + ' · ' : ''}includes your free first month` : baseNote
                               const planPart = marketing ? 'Website' : 'Plan'
                               return (
                                 <label key={t.months} style={{
@@ -1544,7 +1606,7 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
 
                       {/* WhatsApp add-on (0117). Ticked by default (0119); charged every
                           term while ticked. Messages are extra, from a wallet. */}
-                      {typePriced && (
+                      {typePriced && !pkgMode && (
                         <div style={{ marginTop: 20, background: '#fff', border: `1px solid ${BIZ.border}`, borderRadius: 18, padding: '20px 22px' }}>
                           <label style={{ display: 'flex', gap: 12, alignItems: 'flex-start', cursor: 'pointer' }}>
                             <input type="checkbox" checked={whatsapp} onChange={e => setWhatsapp(e.target.checked)}
@@ -1642,7 +1704,7 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
                           switched on the moment the payment clears — 0060.
                           NOT multiplied by consultant headcount: a ward system
                           is one system whoever is using it. */}
-                      {tiered && coreVertical && coreAddons.length > 0 && catalogue && (
+                      {tiered && coreVertical && !pkgMode && coreAddons.length > 0 && catalogue && (
                         <div style={{ marginTop: 20, background: '#fff', border: `1px solid ${BIZ.border}`, borderRadius: 18, padding: '20px 22px' }}>
                           <div style={{ fontSize: 15, fontWeight: 800, color: BIZ.ink, marginBottom: 4 }}>
                             {marketing ? 'Your website' : 'Add to your plan'}
@@ -1686,6 +1748,60 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
                               )
                             })}
                           </div>
+                        </div>
+                      )}
+
+                      {/* 0348: the extras this package can take, and the number for Patient Connect. */}
+                      {pkgMode && (extraRows.length > 0 || marketing) && (
+                        <div style={{ marginTop: 20, background: '#fff', border: `1px solid ${BIZ.border}`, borderRadius: 18, padding: '20px 22px' }}>
+                          <div style={{ fontSize: 15, fontWeight: 800, color: BIZ.ink, marginBottom: 4 }}>{marketing ? 'Your own WhatsApp number' : 'Extras'}</div>
+                          {!marketing && (
+                            <p style={{ fontSize: 13, color: BIZ.muted, margin: '0 0 14px', lineHeight: 1.6 }}>
+                              Tick what you want on top of your package. You can add these later from your dashboard.
+                            </p>
+                          )}
+                          <div style={{ display: 'grid', gap: 10 }}>
+                            {extraRows.map(a => {
+                              const on = planAddons.includes(a.code)
+                              return (
+                                <label key={a.code} style={{
+                                  display: 'flex', gap: 12, alignItems: 'flex-start', cursor: 'pointer', padding: '13px 15px', borderRadius: 13,
+                                  border: `2px solid ${on ? BIZ.green : '#e9e2d5'}`, background: on ? '#f3faf6' : '#fff',
+                                }}>
+                                  <input type="checkbox" checked={on}
+                                    onChange={() => setPlanAddons(prev => prev.includes(a.code) ? prev.filter(c => c !== a.code) : [...prev, a.code])}
+                                    style={{ width: 18, height: 18, marginTop: 2, accentColor: BIZ.green, cursor: 'pointer' }} />
+                                  <span style={{ flex: 1 }}>
+                                    <span style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                                      <strong style={{ fontSize: 14.5, color: BIZ.ink }}>{a.label}</strong>
+                                      <strong style={{ fontSize: 14.5, color: on ? BIZ.green : BIZ.ink, whiteSpace: 'nowrap' }}>+ {money(a.price_pkg ?? 0)}/mo</strong>
+                                    </span>
+                                    {a.description && <span style={{ display: 'block', fontSize: 12.5, color: BIZ.muted, marginTop: 3, lineHeight: 1.5 }}>{a.description}</span>}
+                                  </span>
+                                </label>
+                              )
+                            })}
+                          </div>
+                          {wantsPro && (
+                            <div style={{ background: '#fffaf0', border: '1px solid #f1dfb8', borderRadius: 13, padding: '14px 15px', marginTop: 14 }}>
+                              <label style={{ fontSize: 13.5, fontWeight: 800, color: BIZ.ink, display: 'block', marginBottom: 6 }}>
+                                The number for your own WhatsApp
+                              </label>
+                              <input value={proNumber} onChange={e => setProNumber(e.target.value)}
+                                type="tel" inputMode="tel" placeholder="98765 43210" maxLength={16}
+                                style={{
+                                  width: '100%', maxWidth: 260, padding: '11px 13px', borderRadius: 11,
+                                  border: `2px solid ${proNumber && !proNumberOk ? '#d94848' : proNumberOk ? BIZ.green : BIZ.inputBorder}`,
+                                  fontFamily: 'inherit', fontSize: 15, fontWeight: 700, color: BIZ.ink, background: '#fff',
+                                }} />
+                              <ul style={{ margin: '10px 0 0', paddingLeft: 18, fontSize: 12.5, color: '#6b5a33', lineHeight: 1.6 }}>
+                                <li><strong>WhatsApp must not be active on this number</strong> — neither WhatsApp nor WhatsApp Business. If it is, delete the WhatsApp account on it first.</li>
+                                <li>It must be able to receive an SMS or a call, for Meta's verification code.</li>
+                                <li>Use a number other than the one you registered with, so your own WhatsApp keeps working.</li>
+                                <li>After payment you connect it from your dashboard in a few minutes. Until then, messages go from the Sehatsandhi number.</li>
+                              </ul>
+                            </div>
+                          )}
                         </div>
                       )}
 
