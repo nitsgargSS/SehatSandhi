@@ -1571,7 +1571,7 @@ export default function DoctorDashboard() {
         {/* ══════════ TODAY (default) — today's slot grid + recent appointments ══════════ */}
         {tab === 'today' && (
           <div className="space-y-4">
-            {isOwner && !isLender && <PlanStatusCard business={doctor} trial={trial} onOpen={t => setTab(t)} />}
+            {isOwner && <PlanStatusCard business={doctor} trial={trial} onOpen={t => setTab(t)} />}
             {/* 0324: Sehatsandhi International — invitation, progress or listing. */}
             {(doctor.vertical === 'hospital' || (doctor as { ipd_module?: boolean }).ipd_module) && (!role.enforced || ['owner', 'manager'].includes(role.role ?? '')) && (
               <IntlInvite businessId={doctor.id} onOpen={() => setTab('international')} />
