@@ -235,7 +235,16 @@ Deno.serve(async (req) => {
       if (end.getTime() > today.getTime()) termStart = end
     }
   }
-  const termEnd = addMonths(termStart, months)
+  let termEnd = addMonths(termStart, months)
+  // 8 Dec 2026 (0349): the free first month counts inside the yearly price. A
+  // business that pays yearly during its free month (or within 7 days after it)
+  // gets a term ending 12 months after the free month began, for the same price.
+  if (businessId && months === 12) {
+    const { data: yearlyEnd } = await supabase.rpc('sehat_trial_yearly_end', {
+      p_business: businessId, p_months: months, p_term_start: isoDate(termStart),
+    })
+    if (typeof yearlyEnd === 'string' && yearlyEnd) termEnd = new Date(`${yearlyEnd}T00:00:00Z`)
+  }
 
   // Record a pending payment first, so every order is traceable even if the
   // browser never returns from Checkout. The plan is stamped here so the charge
