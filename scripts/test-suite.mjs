@@ -2687,6 +2687,22 @@ if (!skip()) {
     await db.query(`insert into lab_orders (business_id, order_no, patient_member_id, source) values ($1, 'T-0355', $2, 'desk')`, [LAB2.id, LAB2.member])
     const after = (await db.query(`select coalesce(visit_count, 0) n, last_seen_at from business_patients where business_id = $1 and patient_member_id = $2`, [LAB2.id, LAB2.member])).rows[0]
     expectEq('an order at a lab counts as a visit', [Number(after.n), after.last_seen_at !== null], [Number(before) + 1, true])
+    // 0356: the two lists.
+    await db.query(`update business_patients set visit_count = 3, last_seen_at = now() where business_id = $1 and patient_member_id = $2`, [LAB2.id, LAB2.member])
+    await asAdmin()
+    const seg = async (k) => (await db.query(`select patient_member_id from sehat_patient_segment($1, $2)`, [LAB2.id, k])).rows.map(r => r.patient_member_id)
+    expectEq('a patient with three visits is a returning customer', (await seg('returning')).includes(LAB2.member), true)
+    expectEq('…and not in the lapsed list while recently seen', (await seg('lapsed')).includes(LAB2.member), false)
+    await db.query('reset role')
+    await db.query(`update business_patients set last_seen_at = now() - interval '7 months' where business_id = $1 and patient_member_id = $2`, [LAB2.id, LAB2.member])
+    await asAdmin()
+    expectEq('seven months without a visit puts them in the lapsed list', (await seg('lapsed')).includes(LAB2.member), true)
+    await db.query('savepoint sg')
+    let badList = false
+    try { await db.query(`select * from sehat_patient_segment($1, 'everyone')`, [LAB2.id]) } catch { badList = true }
+    await db.query('rollback to savepoint sg')
+    expectEq('an unknown list is refused', badList, true)
+    await db.query('reset role')
   })
 }
 sec('integrity')
