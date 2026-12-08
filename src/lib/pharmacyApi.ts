@@ -318,6 +318,14 @@ export interface NewPharmacyBill {
   payments?: SplitPayment<PharmacyPayMethod>[]
 }
 
+/** 0352: the bill's exact total for these lines — priced as the bill itself will be, nothing saved. */
+export async function previewBill(businessId: string, lines: { item_id: string; qty: number }[], discountPct: number): Promise<{ net: number; short: boolean }> {
+  const { data, error } = await supabase.rpc('sehat_pharmacy_bill_preview', { p_business: businessId, p_lines: lines, p_discount_pct: discountPct })
+  oops(error)
+  const d = data as { net: number | string; short: boolean }
+  return { net: Number(d.net), short: !!d.short }
+}
+
 export async function issueBill(businessId: string, b: NewPharmacyBill): Promise<string> {
   const { data, error } = await supabase.rpc('sehat_pharmacy_issue_bill_split', {
     p_business: businessId,

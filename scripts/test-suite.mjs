@@ -2585,6 +2585,44 @@ if (!skip()) {
   })
 }
 
+// 0352 — the counter's total is the bill's total.
+sec('pharmacy preview')
+if (!skip()) {
+  await inRollback(async () => {
+    const asOwner = async () => {
+      await db.query(`set local role authenticated`)
+      await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.owner, role: 'authenticated', email: emails.owner })])
+    }
+    await db.query(`update businesses set pharmacy_module = true where id = $1`, [BIZ.id])
+    const mkItem = async (name, unit) => (await db.query(`insert into pharmacy_items (business_id, name, unit, pack_size, gst_rate) values ($1, $2, $3, 10, 12) returning id`, [BIZ.id, name, unit])).rows[0].id
+    const batch = (item, no, days, qty, mrp) => db.query(`insert into pharmacy_batches (business_id, item_id, batch_no, expiry_date, qty_received, qty_in_hand, unit_cost, unit_mrp)
+      values ($1, $2, $3, current_date + $4::int, $5, $5, 1, $6)`, [BIZ.id, item, no, days, qty, mrp])
+    // Two batches at different MRPs: the earlier expiry is cheaper, as in the report.
+    const a = await mkItem('[TEST] two-batch tablet', 'tablet')
+    await batch(a, 'OLD', 60, 4, 8.5)
+    await batch(a, 'NEW', 400, 50, 11.25)
+    const b = await mkItem('[TEST] single-batch drops', 'bottle')
+    await batch(b, 'ONE', 200, 20, 99.5)
+    const lines = [{ item_id: a, qty: 9 }, { item_id: b, qty: 1 }]
+    await asOwner()
+    for (const pct of [0, 10, 12.5]) {
+      const pv = (await db.query(`select sehat_pharmacy_bill_preview($1, $2::jsonb, $3) p`, [BIZ.id, JSON.stringify(lines), pct])).rows[0].p
+      const billId = (await db.query(`select sehat_pharmacy_issue_bill($1, $2::jsonb, null, 'Preview test', null, null, $3, $4) id`,
+        [BIZ.id, JSON.stringify(lines), pct, pct > 0 ? 'test' : null])).rows[0].id
+      await db.query('reset role')
+      const real = (await db.query(`select net_payable, subtotal from pharmacy_bills where id = $1`, [billId])).rows[0]
+      expectEq(`the preview total is the bill's total at ${pct}% discount`, [Number(pv.net), Number(pv.subtotal)], [Number(real.net_payable), Number(real.subtotal)])
+      await asOwner()
+    }
+    // A highest-MRP estimate would have been higher than the bill.
+    const est = 9 * 11.25 + 99.5
+    const pv0 = (await db.query(`select sehat_pharmacy_bill_preview($1, $2::jsonb, 0) p`, [BIZ.id, JSON.stringify([{ item_id: a, qty: 9 }, { item_id: b, qty: 1 }])])).rows[0].p
+    expectTrue('…and it is below the old highest-MRP estimate', Number(pv0.net) <= Math.round(est), String(pv0.net))
+    const short = (await db.query(`select sehat_pharmacy_bill_preview($1, $2::jsonb, 0) p`, [BIZ.id, JSON.stringify([{ item_id: b, qty: 999 }])])).rows[0].p
+    expectEq('a quantity above the stock is flagged as short', short.short, true)
+    await db.query('reset role')
+  })
+}
 sec('integrity')
 const orphanStays = (await raw(`select count(*)::int n from admission_bed_stays s
   left join admissions a on a.id=s.admission_id where a.id is null`))[0].n
