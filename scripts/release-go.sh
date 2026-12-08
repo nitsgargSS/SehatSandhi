@@ -27,10 +27,14 @@ rm -rf "$WT"; git worktree prune
 git worktree add -f "$WT" "$REL" >/dev/null
 trap 'cd "$OLDPWD" 2>/dev/null || true; git worktree remove --force "$WT" 2>/dev/null || true' EXIT
 cd "$WT"
-for f in compute-price razorpay-order razorpay-webhook email-send; do
-  npx -y supabase@latest functions deploy "$f" --no-verify-jwt --project-ref "$REF" --use-api --yes 2>&1 | grep -E "Deployed|error|Error" || true
-done
-for f in plan-addon-order whatsapp-addon-order billing-notify wa-connect; do
-  npx -y supabase@latest functions deploy "$f" --project-ref "$REF" --use-api --yes 2>&1 | grep -E "Deployed|error|Error" || true
-done
+deploy() {   # deploy <function> [extra flags]; stops the whole script if it does not report "Deployed"
+  local f="$1"; shift
+  local out
+  if ! out="$(npx -y supabase@latest functions deploy "$f" "$@" --project-ref "$REF" --use-api --yes 2>&1)" || ! grep -q "Deployed" <<<"$out"; then
+    echo "$out" | tail -15; echo "FAILED to deploy $f — stopping."; exit 1
+  fi
+  echo "deployed $f"
+}
+for f in compute-price razorpay-order razorpay-webhook email-send; do deploy "$f" --no-verify-jwt; done
+for f in plan-addon-order whatsapp-addon-order billing-notify wa-connect; do deploy "$f"; done
 echo; echo "Done: migrations applied and 8 functions deployed. Next: tell Claude to push the release to main."
