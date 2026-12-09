@@ -89,3 +89,12 @@ export const abhaMatch = (businessId: string, txnId: string, mobile: string) =>
 // ── The ABHA card ──
 export const abhaCard = (businessId: string, txnId: string, download: boolean) =>
   gateway<{ ok: true; contentType: string; data: string }>({ action: 'abha-card', businessId, txnId, download })
+
+// ── Scan & Share (0360) ──
+export interface AbhaShare {
+  id: string; counter_id: string; abha_address: string; abha_number: string | null; name: string | null; gender: string | null
+  birth_year: string | null; birth_month: string | null; birth_day: string | null; phone: string | null
+  token_number: number; status: 'new' | 'linked' | 'dismissed'; patient_member_id: string | null; created_at: string
+}
+export const shareLink = (businessId: string, shareId: string, memberId: string) =>
+  gateway<{ ok: true }>({ action: 'share-link', businessId, shareId, memberId })

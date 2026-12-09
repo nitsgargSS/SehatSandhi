@@ -51,6 +51,7 @@ import {
   ClinicalHit, RecordSource, OtType, Surgery, NewSurgery,
 } from '../../lib/surgeryApi'
 import AbhaRegister from './AbhaRegister'
+import AbhaShareInbox from './AbhaShareInbox'
 import { abdmEnabled } from '../../lib/abdmApi'
 import { getLabSettings, getTests, getPackages, getOrders, createOrder, getUploads, STATUS_LABEL, LabTest, LabPackage, LabOrder, UploadedReport } from '../../lib/labApi'
 import { TestPicker } from './LabPanel'
@@ -360,6 +361,8 @@ export default function Patients({ businessId, practitionerId, doctorId, openMem
           </div>
         )}
       </div>
+
+      {abdmOn && <AbhaShareInbox businessId={businessId} onOpenPatient={id => { setFocusVisit(null); setSelected(id) }} />}
 
       {abhaRegister && (
         <AbhaRegister businessId={businessId} onCancel={() => setAbhaRegister(false)}

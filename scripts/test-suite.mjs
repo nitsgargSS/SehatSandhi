@@ -2785,6 +2785,43 @@ if (!skip()) {
     expectEq('a patient who already has an ABHA is not offered as a candidate', r.candidates.some(c => c.member_id === pm.id), false)
   })
 }
+// 0360 — Scan & Share.
+sec('abdm abha')
+if (!skip()) {
+  await inRollback(async () => {
+    await db.query(`update businesses set abdm_enabled = true, hfr_id = 'IN2710009999' where id = $1`, [BIZ.id])
+    const asOwner = async () => {
+      await db.query(`set local role authenticated`)
+      await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.owner, role: 'authenticated', email: emails.owner })])
+    }
+    const back = async () => { await db.query(`select set_config('request.jwt.claims','',true)`); await db.query('reset role') }
+    const recv = async (hip, counter, req, addr, num) => (await db.query(`select sehat_abdm_receive_share($1,$2,$3,$4,$5,'Share Person','M','1990','7','4','9876543210') r`, [hip, counter, req, addr, num])).rows[0].r
+    expectEq('a share for a facility ID we do not know is refused', await recv('IN0000000001', 'OPD1', 'r0', 'a@sbx', null), null)
+    const a = await recv('in2710009999', 'OPD1', 'r1', 'share.one@sbx', '91777766665555')
+    const b = await recv('IN2710009999', 'OPD1', 'r2', 'share.two@sbx', null)
+    const c = await recv('IN2710009999', 'OPD2', 'r3', 'share.three@sbx', null)
+    expectTrue('first share of the day at a counter gets token 1, the next token 2', a.token_number === 1 && b.token_number === 2, JSON.stringify([a, b]))
+    expectEq('another counter starts its own queue', c.token_number, 1)
+    const again = await recv('IN2710009999', 'OPD1', 'r1', 'share.one@sbx', '91777766665555')
+    expectTrue('the same ABDM request twice gives the same token, no second row', again.repeat === true && again.token_number === 1, JSON.stringify(again))
+    await db.query(`update businesses set abdm_enabled = false where id = $1`, [BIZ.id])
+    expectEq('a clinic with ABDM switched off gets no shares', await recv('IN2710009999', 'OPD1', 'r4', 'x.y.z@sbx', null), null)
+    await db.query(`update businesses set abdm_enabled = true where id = $1`, [BIZ.id])
+    await asOwner()
+    const newId = (await db.query(`select sehat_register_patient(p_business := $1, p_phone := '9000044402', p_full_name := 'Sharetest Person', p_relation := 'self', p_gender := 'male') id`, [BIZ.id])).rows[0].id
+    await back()
+    await db.query(`select sehat_abdm_link_share($1, $2, $3, $4)`, [BIZ.id, a.share_id, newId, uid.owner])
+    const m = (await db.query(`select abha_number, abha_address, abha_verified_at is not null v from patient_members where id = $1`, [newId])).rows[0]
+    expectTrue('linking a share puts the ABHA number and address on the patient', m.abha_number === '91-7777-6666-5555' && m.abha_address === 'share.one@sbx' && m.v === true, JSON.stringify(m))
+    const back2 = await recv('IN2710009999', 'OPD1', 'r5', 'share.one@sbx', '91777766665555')
+    expectTrue('the same person scanning again is recognised as a returning patient', back2.recognised === true, JSON.stringify(back2))
+    const st = (await db.query(`select status from abdm_shares where id = $1`, [a.share_id])).rows[0].status
+    expectEq('a linked share is marked linked', st, 'linked')
+    await db.query('savepoint den')
+    const denied = await (async () => { try { await db.query('set local role authenticated'); await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.owner, role: 'authenticated' })]); await db.query(`select sehat_abdm_receive_share('IN2710009999','OPD1','rx','z.z.z@sbx',null,'x','M','1','1','1','1')`); return false } catch { return true } finally { await db.query('rollback to savepoint den'); await db.query('reset role') } })()
+    expectEq('staff cannot call the receive function themselves', denied, true)
+  })
+}
 sec('integrity')
 const orphanStays = (await raw(`select count(*)::int n from admission_bed_stays s
   left join admissions a on a.id=s.admission_id where a.id is null`))[0].n

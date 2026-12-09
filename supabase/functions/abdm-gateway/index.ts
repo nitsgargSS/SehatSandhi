@@ -2,7 +2,7 @@
 //
 // Two kinds of caller, told apart by the route:
 //   • ABDM's gateway, calling back under this URL (no Supabase login):
-//       POST /api/v3/hip/patient/share   Scan & Share (built later: answers 501 until then)
+//       POST /api/v3/hip/patient/share   Scan & Share: a patient shares their ABHA at a counter (0360)
 //   • Sehatsandhi staff, from the app (a signed-in session; actions below):
 //       { action: 'ping' }               are the credentials accepted? (Sehatsandhi admin only)
 //       { action: 'certificate' }        can we load ABDM's public key? (admin only)
@@ -20,6 +20,7 @@
 //       { action: 'abha-find-verify', businessId, txnId, otp, memberId }
 //       { action: 'abha-card', businessId, txnId, download? }   the ABHA card, as image/PDF base64 (CRT_ABHA_114)
 //       { action: 'abha-match', businessId, txnId, mobile? }   is this person already a patient here? (CRT_ABHA_116)
+//       { action: 'share-link', businessId, shareId, memberId }   link a received share to a patient (0360)
 //       then abha-save links it, as above.
 //
 // Deploy with --no-verify-jwt: ABDM's callbacks carry no Supabase token. Every
@@ -31,7 +32,8 @@
 
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { caller } from '../_shared/caller.ts'
-import { checkSession, abdmPublicKey, abhaCall, abhaCallRaw, config, isConfigured } from '../_shared/abdm/client.ts'
+import { checkSession, abdmPublicKey, abhaCall, abhaCallRaw, gatewayCall, abdmJwks, config, isConfigured } from '../_shared/abdm/client.ts'
+import { parseShare, buildOnShare, verifyJwt, type Jwk } from '../_shared/abdm/share.ts'
 import { encryptForAbdm } from '../_shared/abdm/crypto.ts'
 import {
   CONSENT, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress,
@@ -48,8 +50,9 @@ Deno.serve(async (req) => {
   }
 
   // ── ABDM calling back ──
+  if (path === '/api/v3/hip/patient/share' && req.method === 'POST') return await patientShare(req)
   if (path.startsWith('/api/v3/hip/')) {
-    // Scan & Share and the M2 callbacks are built in later steps. Say so rather than acknowledge what we did not do.
+    // The M2 callbacks are built later. Say so rather than acknowledge what we did not do.
     return json({ error: 'not_implemented', message: 'This callback is not built yet.' }, 501)
   }
 
@@ -61,7 +64,7 @@ Deno.serve(async (req) => {
   try { body = await req.json() } catch { return json({ error: 'invalid JSON' }, 400) }
 
   // ABHA creation: staff of a clinic with ABDM switched on.
-  if (typeof body.action === 'string' && body.action.startsWith('abha-')) return await abhaAction(who, body)
+  if (typeof body.action === 'string' && (body.action.startsWith('abha-') || body.action.startsWith('share-'))) return await abhaAction(who, body)
 
   const { data: isAdmin } = await who.asCaller.rpc('sehat_is_admin')
   if (!who.isServiceRole && isAdmin !== true) return json({ error: 'Admins only.' }, 403)
@@ -200,6 +203,14 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
       const r = await getCard({ raw: (path, init) => abhaCallRaw(path, init) }, { xToken: f.x_token as string, download: body.download === true })
       return r.ok ? json({ ok: true, contentType: r.contentType, data: r.base64 }) : json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502)
     }
+    case 'share-link': {
+      const shareId = str('shareId')
+      if (!shareId || !memberId) return json({ error: 'shareId and memberId required' }, 400)
+      const { data, error } = await db.rpc('sehat_abdm_link_share', { p_business: businessId, p_share: shareId, p_member: memberId, p_by: uid })
+      if (error) return json({ error: error.message }, 409)
+      await log('linked', { patient_member_id: memberId, detail: 'scan and share' })
+      return json({ ok: true, ...(data as Record<string, unknown>) })
+    }
     case 'abha-suggest': {
       if (!(await flow())) return json({ error: 'This ABHA session has ended. Start again.' }, 409)
       const r = await suggestAddresses(deps, str('txnId'))
@@ -225,4 +236,37 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
     }
   }
   return json({ error: 'unknown action' }, 400)
+}
+
+// ── Scan & Share: ABDM calls us when a patient scans the counter QR and shares their profile ──
+// Order matters: prove it is ABDM, answer 200 straight away, then issue the token and reply
+// to ABDM (the patient's app waits only 30 seconds). Nothing is logged that identifies the patient.
+async function patientShare(req: Request): Promise<Response> {
+  const bearer = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+  try {
+    const v = await verifyJwt(bearer, (await abdmJwks()) as Jwk[])
+    if (!v.ok) { console.error('abdm share rejected:', v.reason); return json({ error: 'unauthorized' }, 401) }
+  } catch (e) { console.error('abdm share: keys unavailable', (e as Error).message); return json({ error: 'unauthorized' }, 401) }
+  let body: Record<string, unknown> = {}
+  try { body = await req.json() } catch { return json({ error: 'invalid JSON' }, 400) }
+  const s = parseShare(body)
+  const requestId = req.headers.get('REQUEST-ID') ?? ''
+  if (!s || !requestId) return json({ error: 'invalid share' }, 400)
+
+  const work = (async () => {
+    const db = caller(new Request('http://x', { headers: { Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}` } }))!.asService
+    const { data, error } = await db.rpc('sehat_abdm_receive_share', {
+      p_hip: s.hipId, p_counter: s.counter, p_request: requestId, p_address: s.abhaAddress, p_number: s.abhaNumber,
+      p_name: s.name, p_gender: s.gender, p_year: s.year, p_month: s.month, p_day: s.day, p_phone: s.phone,
+    })
+    const reply = !error && data
+      ? buildOnShare(requestId, s, (data as { token_number: number }).token_number)
+      : buildOnShare(requestId, null, null, { code: 'ABDM-9999', message: error ? 'Could not register the share' : 'This facility is not set up for Scan & Share' })
+    const r = await gatewayCall('/api/hiecm/patient-share/v3/on-share', reply).catch(() => ({ status: 0, body: {} }))
+    if (data) await db.from('abdm_shares').update({ reply_status: String(r.status) }).eq('request_id', requestId)
+  })()
+  // deno-lint-ignore no-explicit-any
+  const rt = (globalThis as any).EdgeRuntime
+  if (rt?.waitUntil) rt.waitUntil(work); else await work
+  return json({ ok: true })
 }

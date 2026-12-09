@@ -79,6 +79,33 @@ export async function abhaCall(path: string, init: { method?: string; body?: unk
   return first.status === 401 ? await go(true) : first
 }
 
+/** A call to the ABDM gateway itself (not the ABHA service): used to answer ABDM's callbacks. */
+export async function gatewayCall(path: string, body: unknown) {
+  const c = config()
+  const go = async (force: boolean) => {
+    const res = await fetch(`${c.gateway}${path}`, {
+      method: 'POST',
+      headers: { ...baseHeaders(), 'X-CM-ID': c.cmId, Authorization: `Bearer ${await token(force)}` },
+      body: JSON.stringify(body),
+    })
+    return { status: res.status, body: await res.json().catch(() => ({})) as Record<string, unknown> }
+  }
+  const first = await go(false)
+  return first.status === 401 ? await go(true) : first
+}
+
+let jwksCache: { keys: unknown[]; at: number } | null = null
+/** ABDM's public signing keys, cached for an hour. ABDM_JWKS_URL overrides the default location. */
+export async function abdmJwks(): Promise<unknown[]> {
+  if (jwksCache && Date.now() - jwksCache.at < 3_600_000) return jwksCache.keys
+  const url = env('ABDM_JWKS_URL') || `${config().gateway}/gateway/v0.5/certs`
+  const res = await fetch(url)
+  const j = await res.json().catch(() => ({}))
+  if (!res.ok || !Array.isArray(j?.keys)) throw new Error(`ABDM keys not available (HTTP ${res.status})`)
+  jwksCache = { keys: j.keys, at: Date.now() }
+  return jwksCache.keys
+}
+
 /** A call whose answer is a FILE (the ABHA card): returns the bytes as base64 and the content type. Retries once on 401. */
 export async function abhaCallRaw(path: string, init: { headers?: Record<string, string> } = {}) {
   const c = config()

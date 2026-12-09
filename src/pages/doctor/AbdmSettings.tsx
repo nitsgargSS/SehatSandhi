@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
+import QRCode from 'qrcode'
 import { setHfrId, setHprId } from '../../lib/abdmApi'
 
 // 0287: the clinic's ABDM IDs, under Clinic. ABDM needs both before a clinic
@@ -77,7 +78,35 @@ export default function AbdmSettings({ businessId, canEdit }: { businessId: stri
           ))}
         </div>
       </div>
+      {hfr && <CounterQr hfr={hfr} />}
       {err && <p className="text-red-600">{err}</p>}
+    </div>
+  )
+}
+
+// 0360: the counter QR for Scan & Share. One per counter; keep the counter name the same once printed.
+function CounterQr({ hfr }: { hfr: string }) {
+  const [counter, setCounter] = useState('OPD1')
+  const [img, setImg] = useState('')
+  const valid = /^[A-Za-z0-9]{1,20}$/.test(counter)
+  useEffect(() => {
+    if (!valid) { setImg(''); return }
+    const url = `https://phrsbx.abdm.gov.in/share-profile?hip-id=${encodeURIComponent(hfr)}&counter-id=${encodeURIComponent(counter)}`
+    QRCode.toDataURL(url, { width: 280, margin: 1 }).then(setImg, () => setImg(''))
+  }, [hfr, counter, valid])
+  return (
+    <div>
+      <label className="font-semibold text-navy-700 block mb-1">Counter QR for Scan &amp; Share</label>
+      <p className="text-gray-600 mb-2">Patients scan this with their ABHA app, share their profile and get a queue token. Print one per counter and keep its name the same, because a new name starts a new queue.</p>
+      <input className="input-field max-w-xs" value={counter} maxLength={20} onChange={e => setCounter(e.target.value.replace(/[^A-Za-z0-9]/g, ''))} aria-label="Counter name" />
+      {!valid && <p className="text-red-600">Use 1 to 20 letters or numbers, for example OPD1.</p>}
+      {img && (
+        <div className="mt-2">
+          <img src={img} alt={`Scan and Share QR for counter ${counter}`} width={200} height={200} />
+          <button className="btn-teal text-sm py-2 px-4 mt-2" onClick={() => { const w = window.open('', '_blank'); if (w) { w.document.write(`<img src="${img}" width="320"><p style="font:18px sans-serif">Scan with your ABHA app: counter ${counter}</p>`); w.document.close(); w.print() } }}>Print</button>
+          <p className="text-xs text-gray-500 mt-1">This is the sandbox QR. The production address is confirmed with NHA when we go live.</p>
+        </div>
+      )}
     </div>
   )
 }
