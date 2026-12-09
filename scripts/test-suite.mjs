@@ -2705,6 +2705,47 @@ if (!skip()) {
     await db.query('reset role')
   })
 }
+// 0358 — ABDM: creating an ABHA (the database side; ABDM itself is faked in scripts/abdm-abha-test.mjs).
+sec('abdm abha')
+if (!skip()) {
+  await inRollback(async () => {
+    const asOwner = async () => {
+      await db.query(`set local role authenticated`)
+      await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.owner, role: 'authenticated', email: emails.owner })])
+    }
+    const back = async () => { await db.query(`select set_config('request.jwt.claims','',true)`); await db.query('reset role') }
+    const tryit = async (sql, params) => { await db.query('savepoint a'); try { await db.query(sql, params); await db.query('release savepoint a'); return null } catch (e) { await db.query('rollback to savepoint a'); return e.message } }
+    const members = (await db.query(`select patient_member_id id from business_patients where business_id = $1 limit 2`, [BIZ.id])).rows
+    if (members.length < 2) { record('two patients exist for the ABHA tests', false, 'need 2'); return }
+    const [m1, m2] = members.map(x => x.id)
+    await db.query(`update businesses set abdm_enabled = false where id = $1`, [BIZ.id])
+    await asOwner()
+    expectTrue('staff of a clinic ABDM is not switched on for are refused', /not switched on/.test(await tryit(`select sehat_abdm_staff_check($1)`, [BIZ.id]) ?? ''), 'was allowed')
+    await back()
+    await db.query(`update businesses set abdm_enabled = true where id = $1`, [BIZ.id])
+    await asOwner()
+    expectEq('…and allowed once it is on', await tryit(`select sehat_abdm_staff_check($1)`, [BIZ.id]), null)
+    expectTrue('an owner cannot call the save function themselves (only the gateway can)', (await tryit(`select sehat_abdm_save_abha($1, $2, '91123456789015', 'abc.def99@sbx', null)`, [BIZ.id, m1])) !== null, 'allowed')
+    await back()
+    await db.query(`update patient_members set abha_number = null, abha_address = null, abha_verified_at = null where id in ($1, $2)`, [m1, m2])
+    await db.query(`select sehat_abdm_save_abha($1, $2, '91-1234-5678-9015', 'test.patient90@sbx', null)`, [BIZ.id, m1])
+    const row = (await db.query(`select abha_number, abha_address, abha_verified_at is not null v from patient_members where id = $1`, [m1])).rows[0]
+    expectEq('the ABHA ABDM confirmed is saved and marked verified', [row.abha_number, row.abha_address, row.v], ['91-1234-5678-9015', 'test.patient90@sbx', true])
+    expectTrue('…and the change is on the patient\'s change log', Number((await db.query(`select count(*)::int n from patient_detail_changes where patient_member_id = $1 and field = 'ABHA number'`, [m1])).rows[0].n) >= 1, 'no log')
+    expectTrue('the same ABHA number on a second patient is refused', /already on another/.test(await tryit(`select sehat_abdm_save_abha($1, $2, '91123456789015', null, null)`, [BIZ.id, m2]) ?? ''), 'allowed')
+    expectTrue('a number that is not 14 digits is refused', /14 digits/.test(await tryit(`select sehat_abdm_save_abha($1, $2, '1234', null, null)`, [BIZ.id, m2]) ?? ''), 'allowed')
+    // a typed-in change afterwards loses the "verified" mark (0287)
+    await asOwner()
+    await db.query(`select sehat_set_abha($1, $2, '91-1234-5678-9015', 'other.name90@sbx')`, [BIZ.id, m1])
+    await back()
+    expectEq('a typed-in change afterwards is no longer "verified"', (await db.query(`select abha_verified_at is null n from patient_members where id = $1`, [m1])).rows[0].n, true)
+    // the flow table and the audit are closed to the browser
+    await asOwner()
+    expectTrue('the flow table (it holds a user token) cannot be read by staff', (await tryit(`select * from abdm_flows`, [])) !== null, 'readable')
+    expectTrue('the audit table cannot be written by staff', (await tryit(`insert into abdm_abha_events (business_id, kind) values ($1, 'consent')`, [BIZ.id])) !== null, 'writable')
+    await back()
+  })
+}
 sec('integrity')
 const orphanStays = (await raw(`select count(*)::int n from admission_bed_stays s
   left join admissions a on a.id=s.admission_id where a.id is null`))[0].n

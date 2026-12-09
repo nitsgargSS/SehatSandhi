@@ -1,0 +1,12 @@
+// The terms and conditions NHA requires before an ABHA is created by Aadhaar OTP.
+//
+// Source: https://docs.abdm.gov.in/docs/hiecm/v3/milestones/m1 ("Consent before creating an
+// ABHA" → "Terms and Conditions"), copied verbatim on 9 Dec 2026. NHA's rule: show the text
+// EXACTLY as written, in full, before any field that takes the Aadhaar number; require an
+// explicit "I agree"; record who agreed and when; send the consent block with the enrolment.
+// Do not edit this text. If NHA publishes a new version, replace it and bump ABHA_CONSENT.version.
+// Translations are optional (CRT_ABHA_103) and must come from NHA's approved consent-language source.
+
+export const ABHA_CONSENT = { code: 'abha-enrollment', version: '1.4' } as const
+
+export const ABHA_CONSENT_TEXT = "I, hereby declare that I am voluntarily sharing my Aadhaar number and demographic information issued by UIDAI, with National Health Authority (NHA) for the sole purpose of creation of ABHA number. I understand that my ABHA number can be used and shared for purposes as may be notified by ABDM from time to time including provision of healthcare services. Further, I am aware that my personal identifiable information (Name, Address, Age, Date of Birth, Gender and Photograph) may be made available to the entities working in the National Digital Health Ecosystem (NDHE) which inter alia includes stakeholders and entities such as healthcare professionals (e.g. doctors), facilities (e.g. hospitals, laboratories) and data fiduciaries (e.g. health programmes), which are registered with or linked to the Ayushman Bharat Digital Mission (ABDM), and various processes there under. I authorize NHA to use my Aadhaar number for performing Aadhaar based authentication with UIDAI as per the provisions of the Aadhaar (Targeted Delivery of Financial and other Subsidies, Benefits and Services) Act, 2016 for the aforesaid purpose. I understand that UIDAI will share my e-KYC details, or response of “Yes” with NHA upon successful authentication. I have been duly informed about the option of using other IDs apart from Aadhaar; however, I consciously choose to use Aadhaar number for the purpose of availing benefits across the NDHE. I am aware that my personal identifiable information excluding Aadhaar number / VID number can be used and shared for purposes as mentioned above. I reserve the right to revoke the given consent at any point of time as per provisions of Aadhaar Act and Regulations."

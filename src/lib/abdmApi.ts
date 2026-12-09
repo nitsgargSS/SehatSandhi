@@ -34,3 +34,32 @@ export function formatAbhaNumber(s: string): string {
   const d = s.replace(/\D/g, '').slice(0, 14)
   return [d.slice(0, 2), d.slice(2, 6), d.slice(6, 10), d.slice(10, 14)].filter(Boolean).join('-')
 }
+
+// ── 0358: ABHA creation by Aadhaar OTP, through the abdm-gateway function ──────
+// The Aadhaar number and the OTP go to the gateway once and are encrypted there for ABDM;
+// they are never stored. The user's ABDM token stays on the server.
+
+async function gateway<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('abdm-gateway', { body })
+  if (error) {
+    let msg = error.message
+    try { const j = await (error as unknown as { context?: Response }).context?.json?.(); if (j?.error) msg = String(j.error) } catch { /* keep the generic message */ }
+    throw new Error(msg)
+  }
+  return data as T
+}
+
+export interface AbhaProfile {
+  abhaNumber: string; name: string; firstName: string; middleName: string; lastName: string
+  gender: string; dob: string; mobile: string; stateName: string; districtName: string; addresses: string[]
+}
+export const abhaSendOtp = (businessId: string, aadhaar: string, memberId: string, consentVersion: string) =>
+  gateway<{ ok: true; txnId: string; message: string }>({ action: 'abha-otp', businessId, aadhaar, memberId, consent: true, consentVersion })
+export const abhaEnrol = (businessId: string, txnId: string, otp: string, mobile: string, memberId: string) =>
+  gateway<{ ok: true; txnId: string; isNew: boolean; profile: AbhaProfile }>({ action: 'abha-enrol', businessId, txnId, otp, mobile, memberId })
+export const abhaSuggest = (businessId: string, txnId: string) =>
+  gateway<{ ok: true; addresses: string[] }>({ action: 'abha-suggest', businessId, txnId })
+export const abhaClaim = (businessId: string, txnId: string, abhaAddress: string, memberId: string) =>
+  gateway<{ ok: true; abhaNumber: string; address: string }>({ action: 'abha-claim', businessId, txnId, abhaAddress, memberId })
+export const abhaSave = (businessId: string, txnId: string, memberId: string) =>
+  gateway<{ ok: true; abha_number: string; abha_address: string | null }>({ action: 'abha-save', businessId, txnId, memberId })

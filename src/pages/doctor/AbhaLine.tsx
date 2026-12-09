@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BIZ } from '../business/shared'
 import { abdmEnabled, setAbha, formatAbhaNumber } from '../../lib/abdmApi'
+import AbhaCreate from './AbhaCreate'
 import type { PatientSummary } from '../../lib/patientsApi'
 
 // 0287: the patient's ABHA in their header, for a clinic with ABDM switched on.
@@ -18,6 +19,7 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
   const [edit, setEdit] = useState<{ number: string; address: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [creating, setCreating] = useState(false)
   useEffect(() => { abdmEnabled(businessId).then(setOn).catch(() => setOn(false)) }, [businessId])
   if (!on) return null
 
@@ -28,6 +30,9 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
     catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   const digits = edit ? edit.number.replace(/\D/g, '').length : 0
+  // 0358: the patient's own ABHA, created with their Aadhaar OTP.
+  if (creating) return <AbhaCreate businessId={businessId} memberId={memberId} patientName={summary.full_name} patientPhone={(summary as { phone?: string | null }).phone ?? null}
+    onDone={() => { setCreating(false); onSaved() }} onCancel={() => setCreating(false)} />
 
   if (!edit) return (
     <div style={{ fontSize: 12.5, color: BIZ.muted, marginTop: 3, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -43,7 +48,11 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
           <button style={link} onClick={() => setEdit({ number: summary.abha_number ?? '', address: summary.abha_address ?? '' })}>Change</button>
         </>
       ) : (
-        <button style={link} onClick={() => setEdit({ number: '', address: '' })}>Add ABHA (health ID)</button>
+        <>
+          <button style={link} onClick={() => setCreating(true)}>Create ABHA with Aadhaar OTP</button>
+          <span>·</span>
+          <button style={link} onClick={() => setEdit({ number: '', address: '' })}>Add an existing ABHA</button>
+        </>
       )}
       {err && <span style={{ color: '#b3261e' }}>{err}</span>}
     </div>

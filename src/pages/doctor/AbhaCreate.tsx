@@ -1,0 +1,204 @@
+import { useEffect, useRef, useState } from 'react'
+import { BIZ } from '../business/shared'
+import { ABHA_CONSENT, ABHA_CONSENT_TEXT } from '../../lib/abhaConsent'
+import { abhaSendOtp, abhaEnrol, abhaSuggest, abhaClaim, abhaSave, type AbhaProfile } from '../../lib/abdmApi'
+
+// 0358: create an ABHA for a patient with their Aadhaar OTP (ABDM M1), step by step:
+//   terms → Aadhaar number → OTP (+ mobile) → profile → ABHA address → linked and verified.
+// The patient is the one who agrees and who receives the OTP; staff type for them.
+// The Aadhaar number lives only in this component's memory until the OTP is accepted, and is
+// cleared then. Nothing here stores it; the server encrypts it for ABDM and forgets it.
+
+const box: React.CSSProperties = { marginTop: 8, padding: 14, borderRadius: 10, background: '#f6faf8', border: `1px solid ${BIZ.border}`, display: 'grid', gap: 10, maxWidth: 620 }
+const input: React.CSSProperties = { padding: '8px 11px', borderRadius: 8, border: `1px solid ${BIZ.border}`, fontSize: 14 }
+const primary = (off: boolean): React.CSSProperties => ({ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#0f6b4a', color: '#fff', fontWeight: 700, cursor: off ? 'default' : 'pointer', opacity: off ? .55 : 1 })
+const ghost: React.CSSProperties = { padding: '8px 14px', borderRadius: 8, border: `1px solid ${BIZ.border}`, background: '#fff', cursor: 'pointer' }
+const MAX_RESENDS = 2, RESEND_WAIT = 60
+
+type Step = 'terms' | 'aadhaar' | 'otp' | 'profile' | 'address' | 'done'
+
+export default function AbhaCreate({ businessId, memberId, patientName, patientPhone, onDone, onCancel }: {
+  businessId: string; memberId: string; patientName: string; patientPhone?: string | null; onDone: () => void; onCancel: () => void
+}) {
+  const [step, setStep] = useState<Step>('terms')
+  const [agreed, setAgreed] = useState(false)
+  const [aadhaar, setAadhaar] = useState('')
+  const [txnId, setTxnId] = useState('')
+  const [message, setMessage] = useState('')
+  const [otp, setOtp] = useState('')
+  const [mobile, setMobile] = useState('')
+  const [resends, setResends] = useState(0)
+  const [wait, setWait] = useState(0)
+  const [profile, setProfile] = useState<AbhaProfile | null>(null)
+  const [isNew, setIsNew] = useState(true)
+  const [suggestions, setSuggestions] = useState<string[]>([])
+  const [address, setAddress] = useState('')
+  const [claimed, setClaimed] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [saved, setSaved] = useState<{ number: string; address: string | null } | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+
+  // The resend button waits 60 seconds after each OTP (CRT_ABHA_106).
+  useEffect(() => {
+    if (wait <= 0) return
+    timer.current = window.setTimeout(() => setWait(w => w - 1), 1000)
+    return () => window.clearTimeout(timer.current)
+  }, [wait])
+  const fail = (e: unknown) => setErr((e as Error).message)
+  const aadhaarOk = /^[0-9]{12}$/.test(aadhaar)
+  const mobileOk = mobile === '' || /^[6-9][0-9]{9}$/.test(mobile)
+
+  const sendOtp = async (resend: boolean) => {
+    setBusy(true); setErr('')
+    try {
+      const r = await abhaSendOtp(businessId, aadhaar, memberId, ABHA_CONSENT.version)
+      setTxnId(r.txnId); setMessage(r.message); setOtp(''); setWait(RESEND_WAIT)
+      if (resend) setResends(n => n + 1)
+      setStep('otp')
+    } catch (e) { fail(e) } finally { setBusy(false) }
+  }
+  const verify = async () => {
+    setBusy(true); setErr('')
+    try {
+      const r = await abhaEnrol(businessId, txnId, otp, mobile, memberId)
+      setTxnId(r.txnId); setProfile(r.profile); setIsNew(r.isNew)
+      setAadhaar(''); setOtp('')                         // the Aadhaar number is no longer needed anywhere
+      setStep('profile')
+    } catch (e) { fail(e) } finally { setBusy(false) }
+  }
+  const toAddress = async () => {
+    setErr('')
+    if (!isNew && profile?.addresses.length) { await link(); return }     // an existing ABHA already has its address
+    setBusy(true)
+    try { setSuggestions((await abhaSuggest(businessId, txnId)).addresses); setStep('address') } catch (e) { fail(e) } finally { setBusy(false) }
+  }
+  const claim = async (name: string) => {
+    setBusy(true); setErr('')
+    try { const r = await abhaClaim(businessId, txnId, name, memberId); setClaimed(r.address); await link() } catch (e) { fail(e); setBusy(false) }
+  }
+  const link = async () => {
+    setBusy(true); setErr('')
+    try { const r = await abhaSave(businessId, txnId, memberId); setSaved({ number: r.abha_number, address: r.abha_address }); setStep('done') }
+    catch (e) { fail(e) } finally { setBusy(false) }
+  }
+
+  const title = <div style={{ fontSize: 14, fontWeight: 800, color: BIZ.ink }}>Create ABHA with Aadhaar OTP — {patientName}</div>
+  const errBox = err && <div style={{ fontSize: 13, color: '#b3261e' }}>{err}</div>
+
+  if (step === 'terms') return (
+    <div style={box}>
+      {title}
+      <div style={{ fontSize: 12.5, color: BIZ.muted }}>Ask the patient to read the terms. The patient must agree before an Aadhaar number is entered.</div>
+      <div style={{ padding: 12, borderRadius: 8, background: '#fff', border: `1px solid ${BIZ.border}`, fontSize: 13, lineHeight: 1.55, color: BIZ.ink, whiteSpace: 'pre-wrap' }}>{ABHA_CONSENT_TEXT}</div>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13.5, color: BIZ.ink }}>
+        <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} style={{ marginTop: 3 }} />
+        <span><b>I agree.</b> The patient has read these terms and agrees to them. (Recorded with who confirmed it, and when.)</span>
+      </label>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button disabled={!agreed} style={primary(!agreed)} onClick={() => setStep('aadhaar')}>Continue</button>
+        <button style={ghost} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  )
+
+  if (step === 'aadhaar') return (
+    <div style={box}>
+      {title}
+      <label style={{ fontSize: 13, fontWeight: 700, color: BIZ.ink }}>Aadhaar number (12 digits)
+        <input style={{ ...input, display: 'block', marginTop: 4, width: 240, letterSpacing: 2 }} type="password" inputMode="numeric" autoComplete="off" autoFocus
+          maxLength={12} value={aadhaar} onChange={e => setAadhaar(e.target.value.replace(/\D/g, ''))} aria-label="Aadhaar number" />
+      </label>
+      {aadhaar.length > 0 && !aadhaarOk && <div style={{ fontSize: 13, color: '#b3261e' }}>Aadhaar Number is not valid</div>}
+      <div style={{ fontSize: 12, color: BIZ.muted }}>An OTP is sent to the mobile linked with this Aadhaar. The number is not stored.</div>
+      {errBox}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button disabled={!aadhaarOk || busy} style={primary(!aadhaarOk || busy)} onClick={() => sendOtp(false)}>{busy ? 'Sending…' : 'Send OTP'}</button>
+        <button style={ghost} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  )
+
+  if (step === 'otp') return (
+    <div style={box}>
+      {title}
+      <div style={{ fontSize: 13, color: BIZ.ink }}>{message}</div>
+      <label style={{ fontSize: 13, fontWeight: 700, color: BIZ.ink }}>OTP (6 digits)
+        <input style={{ ...input, display: 'block', marginTop: 4, width: 160, letterSpacing: 3 }} inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={6}
+          value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} aria-label="OTP" />
+      </label>
+      <label style={{ fontSize: 13, fontWeight: 700, color: BIZ.ink }}>Mobile for ABHA messages <span style={{ fontWeight: 400, color: BIZ.muted }}>(optional)</span>
+        <input style={{ ...input, display: 'block', marginTop: 4, width: 200 }} inputMode="numeric" maxLength={10} placeholder={patientPhone ? `e.g. ${patientPhone}` : '10 digits'}
+          value={mobile} onChange={e => setMobile(e.target.value.replace(/\D/g, ''))} aria-label="Mobile number" />
+      </label>
+      <div style={{ fontSize: 12, color: BIZ.muted }}>Leave it blank to use the mobile linked with the Aadhaar. A different number gets its own OTP.</div>
+      {!mobileOk && <div style={{ fontSize: 13, color: '#b3261e' }}>Mobile number is not valid</div>}
+      {errBox}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button disabled={otp.length !== 6 || !mobileOk || busy} style={primary(otp.length !== 6 || !mobileOk || busy)} onClick={verify}>{busy ? 'Checking…' : 'Verify OTP'}</button>
+        {resends >= MAX_RESENDS && wait === 0
+          ? <span style={{ fontSize: 12.5, color: '#b3261e' }}>Maximum OTP resend attempts reached. Please try again after 30 mins</span>
+          : <button disabled={wait > 0 || busy || !aadhaarOk} style={{ ...ghost, opacity: wait > 0 || busy ? .55 : 1 }} onClick={() => sendOtp(true)}>
+              {wait > 0 ? `Resend OTP in ${wait}s` : 'Resend OTP'}
+            </button>}
+        <span style={{ fontSize: 12, color: BIZ.muted }}>Resends used: {resends} of {MAX_RESENDS}</span>
+        <button style={ghost} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  )
+
+  if (step === 'profile' && profile) return (
+    <div style={box}>
+      {title}
+      <div style={{ fontSize: 13.5, color: BIZ.ink }}>
+        {isNew ? 'A new ABHA has been created.' : 'This Aadhaar already has an ABHA. It will be linked to this patient.'}
+      </div>
+      <div style={{ padding: 12, borderRadius: 8, background: '#fff', border: `1px solid ${BIZ.border}`, display: 'grid', gap: 3, fontSize: 13.5 }}>
+        <div><b>ABHA number</b> <span style={{ fontSize: 18, fontWeight: 800, letterSpacing: .5 }}>{profile.abhaNumber}</span></div>
+        <div><b>Name</b> {profile.name}</div>
+        <div><b>Date of birth</b> {profile.dob} · <b>Gender</b> {profile.gender}</div>
+        {profile.addresses.length > 0 && <div><b>ABHA address</b> {profile.addresses.join(', ')}</div>}
+      </div>
+      {errBox}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button disabled={busy} style={primary(busy)} onClick={toAddress}>{busy ? 'Working…' : !isNew && profile.addresses.length ? 'Link to patient' : 'Choose ABHA address'}</button>
+        <button style={ghost} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  )
+
+  if (step === 'address') return (
+    <div style={box}>
+      {title}
+      <div style={{ fontSize: 13, color: BIZ.ink }}>Choose the patient's ABHA address (their health ID name):</div>
+      <div style={{ display: 'grid', gap: 6 }}>
+        {suggestions.map(a => (
+          <label key={a} style={{ display: 'flex', gap: 8, fontSize: 14, cursor: 'pointer' }}>
+            <input type="radio" name="abha-addr" checked={address === a} onChange={() => setAddress(a)} /> {a}
+          </label>
+        ))}
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
+          <input type="radio" name="abha-addr" checked={address !== '' && !suggestions.includes(address)} onChange={() => setAddress('')} />
+          <input style={{ ...input, width: 230 }} placeholder="Or type your own (8–18 letters/digits)" value={suggestions.includes(address) ? '' : address}
+            onChange={e => setAddress(e.target.value.replace(/\s/g, '').toLowerCase())} aria-label="Custom ABHA address" />
+        </label>
+      </div>
+      <div style={{ fontSize: 12, color: BIZ.muted }}>8 to 18 letters or digits, at most one dot and one underscore, not at the start or end.</div>
+      {claimed && <div style={{ fontSize: 13, color: '#1f6b2c' }}>Claimed: {claimed}</div>}
+      {errBox}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button disabled={!address || busy} style={primary(!address || busy)} onClick={() => claim(address)}>{busy ? 'Saving…' : 'Use this address'}</button>
+        <button style={ghost} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  )
+
+  return (
+    <div style={box}>
+      {title}
+      <div style={{ fontSize: 14, color: '#1f6b2c', fontWeight: 700 }}>ABHA linked to the patient and verified by ABDM ✓</div>
+      <div style={{ fontSize: 13.5 }}><b>ABHA number</b> {saved?.number} {saved?.address && <> · <b>ABHA address</b> {saved.address}</>}</div>
+      <div><button style={primary(false)} onClick={onDone}>Done</button></div>
+    </div>
+  )
+}

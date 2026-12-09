@@ -6,6 +6,12 @@
 //   • Sehatsandhi staff, from the app (a signed-in session; actions below):
 //       { action: 'ping' }               are the credentials accepted? (Sehatsandhi admin only)
 //       { action: 'certificate' }        can we load ABDM's public key? (admin only)
+//       ABHA creation by Aadhaar OTP (any staff of a clinic ABDM is switched on for):
+//       { action: 'abha-otp', businessId, aadhaar, consent, consentVersion }   send the OTP
+//       { action: 'abha-enrol', businessId, txnId, otp, mobile? }              create / find the ABHA
+//       { action: 'abha-suggest', businessId, txnId }                          address suggestions
+//       { action: 'abha-claim', businessId, txnId, abhaAddress }               choose the address
+//       { action: 'abha-save', businessId, memberId, txnId }                   link it to the patient, verified
 //
 // Deploy with --no-verify-jwt: ABDM's callbacks carry no Supabase token. Every
 // staff action checks the caller itself. Nothing here returns or logs a token,
@@ -16,7 +22,9 @@
 
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { caller } from '../_shared/caller.ts'
-import { checkSession, abdmPublicKey, config, isConfigured } from '../_shared/abdm/client.ts'
+import { checkSession, abdmPublicKey, abhaCall, config, isConfigured } from '../_shared/abdm/client.ts'
+import { encryptForAbdm } from '../_shared/abdm/crypto.ts'
+import { CONSENT, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress, type Deps } from '../_shared/abdm/abha.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -37,11 +45,14 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   const who = caller(req)
   if (!who) return json({ error: 'Please sign in.' }, 401)
+  let body: Record<string, unknown> = {}
+  try { body = await req.json() } catch { return json({ error: 'invalid JSON' }, 400) }
+
+  // ABHA creation: staff of a clinic with ABDM switched on.
+  if (typeof body.action === 'string' && body.action.startsWith('abha-')) return await abhaAction(who, body)
+
   const { data: isAdmin } = await who.asCaller.rpc('sehat_is_admin')
   if (!who.isServiceRole && isAdmin !== true) return json({ error: 'Admins only.' }, 403)
-
-  let body: { action?: unknown } = {}
-  try { body = await req.json() } catch { return json({ error: 'invalid JSON' }, 400) }
 
   if (body.action === 'ping') {
     const c = config()
@@ -56,3 +67,81 @@ Deno.serve(async (req) => {
   }
   return json({ error: 'unknown action' }, 400)
 })
+
+
+// ── ABHA creation ───────────────────────────────────────────────────────────
+// deno-lint-ignore no-explicit-any
+async function abhaAction(who: any, body: Record<string, unknown>): Promise<Response> {
+  const str = (k: string) => (typeof body[k] === 'string' ? (body[k] as string).trim() : '')
+  const businessId = str('businessId')
+  if (!businessId) return json({ error: 'businessId required' }, 400)
+  if (!isConfigured()) return json({ error: 'ABDM is not connected on this server yet.' }, 503)
+
+  const { error: chk } = await who.asCaller.rpc('sehat_abdm_staff_check', { p_business: businessId })
+  if (chk) return json({ error: chk.message }, 403)
+  const { data: u } = await who.asCaller.auth.getUser()
+  const uid: string | undefined = u?.user?.id
+  if (!uid) return json({ error: 'Please sign in again.' }, 401)
+
+  const db = who.asService
+  const deps: Deps = { call: (path, init) => abhaCall(path, init), encrypt: async (plain) => encryptForAbdm(await abdmPublicKey(), plain) }
+  const log = (kind: string, extra: Record<string, unknown> = {}) =>
+    db.from('abdm_abha_events').insert({ business_id: businessId, kind, created_by: uid, ...extra }).then(() => undefined, () => undefined)
+  // Steps after the first need the flow this person started, for this clinic, still within its 30 minutes.
+  const flow = async () => {
+    const { data } = await db.from('abdm_flows').select('*').eq('txn_id', str('txnId')).maybeSingle()
+    return data && data.business_id === businessId && data.created_by === uid && new Date(data.expires_at) > new Date() ? data : null
+  }
+  await db.from('abdm_flows').delete().lt('expires_at', new Date().toISOString())
+
+  const memberId = str('memberId') || null
+  switch (body.action) {
+    case 'abha-otp': {
+      // The terms must have been shown and accepted (CRT_ABHA_102): the screen says which version it showed.
+      if (body.consent !== true || str('consentVersion') !== CONSENT.version) {
+        return json({ error: 'Please read and accept the terms first.' }, 400)
+      }
+      const since = new Date(Date.now() - 10 * 60_000).toISOString()
+      const { count } = await db.from('abdm_abha_events').select('id', { count: 'exact', head: true }).eq('created_by', uid).eq('kind', 'otp_requested').gte('created_at', since)
+      if ((count ?? 0) >= 6) return json({ error: 'Too many OTP requests. Try again in 10 minutes.' }, 429)
+      await log('consent', { consent_code: CONSENT.code, consent_version: CONSENT.version, patient_member_id: memberId })
+      const r = await requestAadhaarOtp(deps, str('aadhaar'))
+      if (!r.ok) { await log('failed', { detail: `otp_request ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
+      await log('otp_requested', { patient_member_id: memberId })
+      return json({ ok: true, txnId: r.txnId, message: r.message })
+    }
+    case 'abha-enrol': {
+      const r = await enrolByAadhaar(deps, { txnId: str('txnId'), otp: str('otp'), mobile: str('mobile') || undefined })
+      if (!r.ok) { await log('failed', { detail: `enrol ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
+      // The user's ABDM token stays here; the browser gets the profile only.
+      await db.from('abdm_flows').upsert({ txn_id: r.txnId, business_id: businessId, created_by: uid, x_token: r.xToken,
+        abha_number: r.profile.abhaNumber, profile: r.profile, expires_at: new Date(Date.now() + 30 * 60_000).toISOString() })
+      await log(r.isNew ? 'abha_created' : 'abha_existing', { patient_member_id: memberId })
+      return json({ ok: true, txnId: r.txnId, isNew: r.isNew, profile: r.profile })
+    }
+    case 'abha-suggest': {
+      if (!(await flow())) return json({ error: 'This ABHA session has ended. Start again.' }, 409)
+      const r = await suggestAddresses(deps, str('txnId'))
+      return r.ok ? json({ ok: true, addresses: r.addresses }) : json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502)
+    }
+    case 'abha-claim': {
+      if (!(await flow())) return json({ error: 'This ABHA session has ended. Start again.' }, 409)
+      const r = await claimAddress(deps, { txnId: str('txnId'), name: str('abhaAddress') })
+      if (!r.ok) return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502)
+      await db.from('abdm_flows').update({ abha_address: r.address, abha_number: r.abhaNumber || undefined }).eq('txn_id', str('txnId'))
+      await log('address_claimed', { patient_member_id: memberId })
+      return json({ ok: true, abhaNumber: r.abhaNumber, address: r.address })
+    }
+    case 'abha-save': {
+      const f = await flow()
+      if (!f) return json({ error: 'This ABHA session has ended. Start again.' }, 409)
+      if (!memberId) return json({ error: 'memberId required' }, 400)
+      const { data, error } = await db.rpc('sehat_abdm_save_abha', { p_business: businessId, p_member: memberId, p_number: f.abha_number, p_address: f.abha_address ?? (Array.isArray(f.profile?.addresses) ? f.profile.addresses[0] ?? null : null), p_by: uid })
+      if (error) return json({ error: error.message }, 409)
+      await log('linked', { patient_member_id: memberId })
+      await db.from('abdm_flows').delete().eq('txn_id', str('txnId'))     // the user's ABDM token goes with it
+      return json({ ok: true, ...(data as Record<string, unknown>) })
+    }
+  }
+  return json({ error: 'unknown action' }, 400)
+}
