@@ -38,7 +38,7 @@ import { parseShare, buildOnShare, verifyJwt, type Jwk } from '../_shared/abdm/s
 import { encryptForAbdm } from '../_shared/abdm/crypto.ts'
 import {
   CONSENT, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress,
-  loginRequestOtp, loginVerify, verifyScope, FIND_VERIFY_SCOPE, findAbhaByMobile, findAbhaSendOtp, getProfile, usesAadhaar, getCard, searchAddress, isAddressMode, verifyPath, type LoginMode, type Deps,
+  loginRequestOtp, loginVerify, verifyScope, FIND_VERIFY_SCOPE, findAbhaByMobile, findAbhaSendOtp, getProfile, usesAadhaar, getCard, updateMobileSendOtp, updateMobileVerify, searchAddress, isAddressMode, verifyPath, type LoginMode, type Deps,
 } from '../_shared/abdm/abha.ts'
 
 Deno.serve(async (req) => {
@@ -134,6 +134,23 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
         abha_number: r.profile.abhaNumber, profile: r.profile, expires_at: new Date(Date.now() + 30 * 60_000).toISOString() })
       await log(r.isNew ? 'abha_created' : 'abha_existing', { patient_member_id: memberId })
       return json({ ok: true, txnId: r.txnId, isNew: r.isNew, profile: r.profile })
+    }
+    case 'abha-mobile-otp':
+    case 'abha-mobile-verify': {
+      const f = await flow()
+      if (!f || !f.x_token) return json({ error: 'This ABHA session has ended. Verify the ABHA again.' }, 409)
+      if (body.action === 'abha-mobile-otp') {
+        const since = new Date(Date.now() - 10 * 60_000).toISOString()
+        const { count } = await db.from('abdm_abha_events').select('id', { count: 'exact', head: true }).eq('created_by', uid).eq('kind', 'otp_requested').gte('created_at', since)
+        if ((count ?? 0) >= 6) return json({ error: 'Too many OTP requests. Try again in 10 minutes.' }, 429)
+        const r = await updateMobileSendOtp(deps, { xToken: f.x_token as string, mobile: str('mobile') })
+        if (!r.ok) { await log('failed', { detail: `mobile_otp ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
+        await log('otp_requested', { detail: 'update mobile' })
+        return json({ ok: true, mobileTxnId: r.txnId, message: r.message })
+      }
+      const v = await updateMobileVerify(deps, { xToken: f.x_token as string, txnId: str('mobileTxnId'), otp: str('otp') })
+      if (!v.ok) { await log('failed', { detail: `mobile_verify ${v.status}` }); return json({ error: v.error }, v.status >= 400 && v.status < 600 ? v.status : 502) }
+      return json({ ok: true })
     }
     case 'abha-addr-search': {
       const r = await searchAddress(deps, str('value'), config().cmId === 'sbx' ? 'sbx' : 'abdm')

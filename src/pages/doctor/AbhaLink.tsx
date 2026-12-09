@@ -4,6 +4,7 @@ import { ABHA_CONSENT } from '../../lib/abhaConsent'
 import AbhaCardView from './AbhaCardView'
 import AbhaConsentPanel from './AbhaConsentPanel'
 import AbhaCompare from './AbhaCompare'
+import AbhaMobileUpdate from './AbhaMobileUpdate'
 import { formatAbhaNumber, abhaAddrSearch, abhaLoginOtp, abhaLoginVerify, abhaFind, abhaFindOtp, abhaFindVerify, abhaSave, type AbhaProfile, type FoundAbha, type VerifyMode } from '../../lib/abdmApi'
 
 // 0358: link a patient's EXISTING ABHA by proving it with an OTP (ABDM M1 verification):
@@ -30,9 +31,11 @@ const WAYS: { id: Way; label: string; hint: string }[] = [
 ]
 const modeOf = (w: Way): VerifyMode | null => w === 'abha-mobile' ? 'abha-number-mobile' : w === 'abha-aadhaar' ? 'abha-number-aadhaar' : w === 'aadhaar' ? 'aadhaar' : null
 
-export default function AbhaLink({ businessId, memberId, patientName, initialNumber, onDone, onCancel, onVerified }: {
+export default function AbhaLink({ businessId, memberId, patientName, initialNumber, onDone, onCancel, onVerified, onCreate }: {
   businessId: string; memberId: string; patientName: string; initialNumber?: string | null; onDone: () => void; onCancel: () => void
   /** Registration mode: there is no patient yet. Called with what ABDM confirmed, instead of linking it here. */
+  /** Offered when ABDM finds no ABHA (by mobile or Aadhaar): create one instead. Aadhaar, if just typed, is carried over. */
+  onCreate?: (aadhaar?: string) => void
   onVerified?: (r: { txnId: string; profile: AbhaProfile; linkedTo: { memberId: string; name: string } | null }) => void
 }) {
   const [step, setStep] = useState<Step>('way')
@@ -110,7 +113,13 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
     catch (e) { bad(e) } finally { setBusy(false) }
   }
   const title = <div style={{ fontSize: 14, fontWeight: 800, color: BIZ.ink }}>{patientName ? `Verify the ABHA of ${patientName} with an OTP` : 'Verify the patient\'s ABHA with an OTP'}</div>
-  const errBox = err && <div style={{ fontSize: 13, color: '#b3261e' }}>{err}</div>
+  const noAbha = /not found|no abha|did not find|not registered/i.test(err)
+  const errBox = err && (
+    <div style={{ display: 'grid', gap: 6 }}>
+      <div style={{ fontSize: 13, color: '#b3261e' }}>{err}</div>
+      {noAbha && onCreate && (way === 'find' || way === 'aadhaar') && <div><button style={primary(false)} onClick={() => onCreate(way === 'aadhaar' ? digits : undefined)}>Create an ABHA instead</button></div>}
+    </div>
+  )
 
   if (step === 'way') return (
     <div style={box}>
@@ -245,6 +254,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
         ? <AbhaCompare memberId={linkedTo.memberId} profile={profile} />
         : <div style={{ fontSize: 13, color: BIZ.muted }}>The name, date of birth and gender above come from ABDM and cannot be edited here.</div>}
       {errBox}
+      {!linkedTo && profile && <AbhaMobileUpdate businessId={businessId} txnId={txnId} memberId={memberId} abhaMobile={profile.mobile} />}
       <div style={{ display: 'flex', gap: 8 }}>
         {!linkedTo && <button disabled={busy} style={primary(busy)} onClick={link}>{busy ? 'Linking…' : `Link to ${patientName}`}</button>}
         <button style={ghost} onClick={onCancel}>{linkedTo ? 'Close' : 'Cancel'}</button>

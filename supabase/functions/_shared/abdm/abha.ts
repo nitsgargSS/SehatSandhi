@@ -277,3 +277,28 @@ export async function searchAddress(d: Deps, address: string, domain: string): P
   if (r.status === 404) return { ok: false, status: 404, error: 'This ABHA address was not found.' }
   return fail(r.status, r.body, 'The ABHA address could not be searched')
 }
+
+// ═══ Update the mobile on an ABHA (offered when our record's mobile differs) ══════════════════
+//   POST profile/account/request/otp   scope [abha-profile, mobile-verify], loginHint mobile, loginId (encrypted), otpSystem abdm
+//   POST profile/account/verify        scope [abha-profile, mobile-verify], authData.otp {txnId, otpValue (encrypted)}
+// Both with the person's X-token. Only ever shown as done when the verify call really succeeded.
+export async function updateMobileSendOtp(d: Deps, a: { xToken: string; mobile: string }): Promise<{ ok: true; txnId: string; message: string } | Failure> {
+  if (!isMobile(a.mobile)) return { ok: false, status: 400, error: 'Please enter a valid mobile number.' }
+  const r = await d.call('/abha/api/v3/profile/account/request/otp', {
+    method: 'POST', headers: { 'X-token': `Bearer ${a.xToken}` },
+    body: { scope: ['abha-profile', 'mobile-verify'], loginHint: 'mobile', loginId: await d.encrypt(a.mobile), otpSystem: 'abdm' },
+  })
+  if (r.status === 200 && typeof r.body.txnId === 'string') return { ok: true, txnId: r.body.txnId, message: typeof r.body.message === 'string' ? r.body.message : 'OTP sent' }
+  return fail(r.status, r.body, 'The OTP could not be sent')
+}
+export async function updateMobileVerify(d: Deps, a: { xToken: string; txnId: string; otp: string }): Promise<{ ok: true } | Failure> {
+  if (!a.txnId) return { ok: false, status: 400, error: 'Start again: the OTP request is missing.' }
+  if (!isOtp(a.otp)) return { ok: false, status: 400, error: 'Enter the 6-digit OTP' }
+  const r = await d.call('/abha/api/v3/profile/account/verify', {
+    method: 'POST', headers: { 'X-token': `Bearer ${a.xToken}` },
+    body: { scope: ['abha-profile', 'mobile-verify'], authData: { authMethods: ['otp'], otp: { txnId: a.txnId, otpValue: await d.encrypt(a.otp) } } },
+  })
+  const failed = typeof r.body.authResult === 'string' && r.body.authResult.toLowerCase() !== 'success'
+  if (r.status === 200 && !failed) return { ok: true }
+  return fail(r.status, r.body, 'Invalid OTP. Please enter a valid OTP.')
+}

@@ -1,6 +1,6 @@
 // Tests the ABHA creation steps against a FAKE ABDM (no network, no real Aadhaar number).
 //   node scripts/abdm-abha-test.mjs
-import { isAadhaar, isOtp, isMobile, isAddressName, formatAbhaNumber, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress, getCard, searchAddress, normaliseAddress, verifyPath, isAddressMode, loginRequestOtp, loginVerify, verifyScope, findAbhaByMobile, findAbhaSendOtp, getProfile, isAbhaNumber, usesAadhaar } from '../supabase/functions/_shared/abdm/abha.ts'
+import { isAadhaar, isOtp, isMobile, isAddressName, formatAbhaNumber, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress, getCard, searchAddress, updateMobileSendOtp, updateMobileVerify, normaliseAddress, verifyPath, isAddressMode, loginRequestOtp, loginVerify, verifyScope, findAbhaByMobile, findAbhaSendOtp, getProfile, isAbhaNumber, usesAadhaar } from '../supabase/functions/_shared/abdm/abha.ts'
 let bad = 0
 const ok = (name, cond) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}`); if (!cond) bad++ }
 const SEEN = []   // every outgoing request, to prove nothing sensitive goes out in the clear
@@ -136,5 +136,16 @@ ok('address verify: posted to the PHR verify path', SEEN[0].path === '/abha/api/
 SEEN.length = 0
 const gp = await getProfile(mk(() => ({ status: 200, body: { abhaNumber: '91-1111-2222-3333', name: 'Ravi K', gender: 'M', yearOfBirth: '1990', monthOfBirth: '7', dayOfBirth: '4' } })), 'TK', true)
 ok('address profile: read from the PHR profile path, X-token sent', gp.ok && SEEN[0].path === '/abha/api/v3/phr/web/login/profile/abha-profile' && SEEN[0].init.headers['X-token'] === 'Bearer TK' && gp.profile.abhaNumber === '91-1111-2222-3333')
+
+// ── update the mobile on the ABHA ──
+SEEN.length = 0
+let um = await updateMobileSendOtp(mk(() => ({ status: 200, body: { txnId: 'TM', message: 'OTP sent to mobile ending ******3210' } })), { xToken: 'XT', mobile: '9876543210' })
+ok('update mobile: OTP request carries the X-token and an encrypted mobile', um.ok && SEEN[0].path === '/abha/api/v3/profile/account/request/otp' && SEEN[0].init.headers['X-token'] === 'Bearer XT' && SEEN[0].init.body.loginHint === 'mobile' && String(SEEN[0].init.body.loginId).startsWith('ENC(') && !JSON.stringify(SEEN[0].init.body).includes('9876543210'))
+ok('update mobile: a bad mobile makes no call', !(await updateMobileSendOtp(mk(() => { throw new Error('called') }), { xToken: 'XT', mobile: '12345' })).ok)
+SEEN.length = 0
+um = await updateMobileVerify(mk(() => ({ status: 200, body: { message: 'ok' } })), { xToken: 'XT', txnId: 'TM', otp: '123456' })
+ok('update mobile: verify posts to its own endpoint', um.ok && SEEN[0].path === '/abha/api/v3/profile/account/verify' && SEEN[0].init.body.authData.otp.txnId === 'TM')
+um = await updateMobileVerify(mk(() => ({ status: 400, body: { error: { code: 'ABDM-1039', message: 'Invalid OTP' } } })), { xToken: 'XT', txnId: 'TM', otp: '000000' })
+ok('update mobile: a refused OTP is never shown as done, with ABDM\'s message', !um.ok && um.error === 'Invalid OTP')
 console.log(bad ? `\n${bad} FAILED` : '\nAll good.')
 process.exit(bad ? 1 : 0)

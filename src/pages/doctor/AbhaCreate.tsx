@@ -19,12 +19,14 @@ const MAX_RESENDS = 2, RESEND_WAIT = 60
 
 type Step = 'terms' | 'aadhaar' | 'otp' | 'profile' | 'address' | 'done'
 
-export default function AbhaCreate({ businessId, memberId, patientName, patientPhone, onDone, onCancel }: {
+export default function AbhaCreate({ businessId, memberId, patientName, patientPhone, onDone, onCancel, initialAadhaar }: {
   businessId: string; memberId: string; patientName: string; patientPhone?: string | null; onDone: () => void; onCancel: () => void
+  /** Carried over from an Aadhaar login that found no ABHA: never asked for twice (NHA VRFY_ABHA_403). */
+  initialAadhaar?: string
 }) {
   const [step, setStep] = useState<Step>('terms')
   const [agreed, setAgreed] = useState(false)
-  const [aadhaar, setAadhaar] = useState('')
+  const [aadhaar, setAadhaar] = useState(initialAadhaar ?? '')
   const [txnId, setTxnId] = useState('')
   const [message, setMessage] = useState('')
   const [otp, setOtp] = useState('')
@@ -75,9 +77,14 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
     setBusy(true)
     try { setSuggestions((await abhaSuggest(businessId, txnId)).addresses); setStep('address') } catch (e) { fail(e) } finally { setBusy(false) }
   }
+  const [taken, setTaken] = useState(false)
   const claim = async (name: string) => {
-    setBusy(true); setErr('')
-    try { const r = await abhaClaim(businessId, txnId, name, memberId); setClaimed(r.address); await link() } catch (e) { fail(e); setBusy(false) }
+    setBusy(true); setErr(''); setTaken(false)
+    try { const r = await abhaClaim(businessId, txnId, name, memberId); setClaimed(r.address); await link() }
+    catch (e) {
+      // NHA CRT_ABHA_112: an address already in use is a choice, not a dead end.
+      if (/exist|already|taken|in use/i.test((e as Error).message)) { setTaken(true); setBusy(false) } else { fail(e); setBusy(false) }
+    }
   }
   const link = async () => {
     setBusy(true); setErr('')
@@ -181,7 +188,28 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
             onChange={e => setAddress(e.target.value.replace(/\s/g, '').toLowerCase())} aria-label="Custom ABHA address" />
         </label>
       </div>
-      <div style={{ fontSize: 12, color: BIZ.muted }}>8 to 18 letters or digits, at most one dot and one underscore, not at the start or end.</div>
+      {(() => {
+        const n = address.replace(/@.*$/, '')
+        const rules: [string, boolean][] = [
+          ['8 to 18 characters', n.length >= 8 && n.length <= 18],
+          ['letters and digits (one dot and one underscore allowed)', /^[a-z0-9._]*$/.test(n) && (n.match(/\./g) ?? []).length <= 1 && (n.match(/_/g) ?? []).length <= 1],
+          ['not starting or ending with a dot or underscore', n.length > 0 && !/^[._]|[._]$/.test(n)],
+        ]
+        return suggestions.includes(address) ? null : (
+          <div style={{ display: 'grid', gap: 2, fontSize: 12.5 }}>
+            {rules.map(([t, okRule]) => <div key={t} style={{ color: n === '' ? BIZ.muted : okRule ? '#1f6b2c' : '#b3261e' }}>{n === '' ? '○' : okRule ? '✓' : '✗'} {t}</div>)}
+          </div>
+        )
+      })()}
+      {taken && (
+        <div style={{ display: 'grid', gap: 6, padding: 10, borderRadius: 8, background: '#fff', border: `1px solid ${BIZ.border}` }}>
+          <div style={{ fontSize: 13.5, color: '#b3261e', fontWeight: 700 }}>ABHA address already exists.</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button style={primary(busy)} disabled={busy} onClick={() => { setTaken(false); void link() }}>Go on with the existing address</button>
+            <button style={ghost} onClick={() => { setTaken(false); setAddress('') }}>Create a new one</button>
+          </div>
+        </div>
+      )}
       {claimed && <div style={{ fontSize: 13, color: '#1f6b2c' }}>Claimed: {claimed}</div>}
       {errBox}
       <div style={{ display: 'flex', gap: 8 }}>
