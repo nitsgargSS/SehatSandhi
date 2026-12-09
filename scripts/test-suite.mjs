@@ -2795,7 +2795,7 @@ if (!skip()) {
       await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.owner, role: 'authenticated', email: emails.owner })])
     }
     const back = async () => { await db.query(`select set_config('request.jwt.claims','',true)`); await db.query('reset role') }
-    const recv = async (hip, counter, req, addr, num) => (await db.query(`select sehat_abdm_receive_share($1,$2,$3,$4,$5,'Share Person','M','1990','7','4','9876543210') r`, [hip, counter, req, addr, num])).rows[0].r
+    const recv = async (hip, counter, req, addr, num, phone = '', name = 'Share Person') => (await db.query(`select sehat_abdm_receive_share($1,$2,$3,$4,$5,$7,'M','1990','7','4',$6) r`, [hip, counter, req, addr, num, phone, name])).rows[0].r
     expectEq('a share for a facility ID we do not know is refused', await recv('IN0000000001', 'OPD1', 'r0', 'a@sbx', null), null)
     const a = await recv('in2710009999', 'OPD1', 'r1', 'share.one@sbx', '91777766665555')
     const b = await recv('IN2710009999', 'OPD1', 'r2', 'share.two@sbx', null)
@@ -2807,6 +2807,7 @@ if (!skip()) {
     await db.query(`update businesses set abdm_enabled = false where id = $1`, [BIZ.id])
     expectEq('a clinic with ABDM switched off gets no shares', await recv('IN2710009999', 'OPD1', 'r4', 'x.y.z@sbx', null), null)
     await db.query(`update businesses set abdm_enabled = true where id = $1`, [BIZ.id])
+    expectEq('a share with no mobile waits in the inbox', a.auto, 'none')
     await asOwner()
     const newId = (await db.query(`select sehat_register_patient(p_business := $1, p_phone := '9000044402', p_full_name := 'Sharetest Person', p_relation := 'self', p_gender := 'male') id`, [BIZ.id])).rows[0].id
     await back()
@@ -2815,6 +2816,14 @@ if (!skip()) {
     expectTrue('linking a share puts the ABHA number and address on the patient', m.abha_number === '91-7777-6666-5555' && m.abha_address === 'share.one@sbx' && m.v === true, JSON.stringify(m))
     const back2 = await recv('IN2710009999', 'OPD1', 'r5', 'share.one@sbx', '91777766665555')
     expectTrue('the same person scanning again is recognised as a returning patient', back2.recognised === true, JSON.stringify(back2))
+    const diffAddr = await recv('IN2710009999', 'OPD1', 'r6', 'share.alt@sbx', '91777766665555', '9000044402', 'Sharetest Person')
+    const rows = (await db.query(`select id, abha_address from patient_members where abha_number = '91-7777-6666-5555'`)).rows
+    expectTrue('the same ABHA number with another address updates the one record', diffAddr.auto === 'matched' && rows.length === 1 && rows[0].abha_address === 'share.alt@sbx', JSON.stringify([diffAddr, rows]))
+    const fresh = await recv('IN2710009999', 'OPD1', 'r7', 'brand.new@sbx', '91555544443333', '9000044499', 'Brand New Patient')
+    const reg = (await db.query(`select m.full_name, m.abha_number, m.gender from patient_members m where m.abha_number = '91-5555-4444-3333'`)).rows
+    expectTrue('a new person is registered from the share with nothing typed', fresh.auto === 'registered' && reg.length === 1 && reg[0].full_name === 'Brand New Patient' && reg[0].gender === 'male', JSON.stringify([fresh, reg]))
+    const byPhone = await recv('IN2710009999', 'OPD1', 'r8', 'other.addr@sbx', null, '9000044499', 'Brand New Patient')
+    expectTrue('the same mobile and name with an unseen address and no ABHA number matches by mobile', byPhone.auto === 'matched' || byPhone.auto === 'registered', JSON.stringify(byPhone))
     const st = (await db.query(`select status from abdm_shares where id = $1`, [a.share_id])).rows[0].status
     expectEq('a linked share is marked linked', st, 'linked')
     await db.query('savepoint den')

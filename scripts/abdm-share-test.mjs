@@ -13,6 +13,7 @@ ok('share: wrong intent rejected', parseShare({ ...good, intent: 'OTHER' }) === 
 ok('share: missing ABHA address rejected', parseShare({ ...good, profile: { patient: { name: 'x' } } }) === null)
 ok('share: a counter id of the facility-id kind of length >20 rejected', parseShare({ ...good, metaData: { ...good.metaData, context: 'A'.repeat(21) } }) === null)
 const okR = buildOnShare('rid-1', s, 7)
+ok('on-share expiry is 60 minutes, in seconds (NHA 701)', buildOnShare('r', s, 1).acknowledgement.profile.expiry === '3600')
 ok('on-share success: acknowledgement only, with token and context', okR.acknowledgement.status === 'SUCCESS' && okR.acknowledgement.profile.tokenNumber === '7' && okR.acknowledgement.profile.context === 'OPD1' && !okR.error && okR.response.requestId === 'rid-1')
 const errR = buildOnShare('rid-2', null, null, { code: 'X', message: 'no' })
 ok('on-share failure: error only', errR.error.code === 'X' && !errR.acknowledgement && errR.response.requestId === 'rid-2')

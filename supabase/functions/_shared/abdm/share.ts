@@ -29,7 +29,7 @@ export function parseShare(b: Record<string, unknown>): Share | null {
 export function buildOnShare(requestId: string, s: { abhaAddress: string; counter: string } | null, token: number | null, error?: { code: string; message: string }) {
   const response = { requestId }
   if (error || token == null || !s) return { error: error ?? { code: 'ABDM-9999', message: 'Not accepted' }, response }
-  return { acknowledgement: { status: 'SUCCESS', abhaAddress: s.abhaAddress, profile: { context: s.counter, tokenNumber: String(token), expiry: '1800' } }, response }
+  return { acknowledgement: { status: 'SUCCESS', abhaAddress: s.abhaAddress, profile: { context: s.counter, tokenNumber: String(token), expiry: '3600' } }, response }
 }
 
 // ── Is the callback really from ABDM? A signed token (JWT, RS256) checked against ABDM's public keys. ──
