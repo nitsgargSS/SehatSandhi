@@ -65,7 +65,7 @@ export const abhaSave = (businessId: string, txnId: string, memberId: string) =>
   gateway<{ ok: true; abha_number: string; abha_address: string | null }>({ action: 'abha-save', businessId, txnId, memberId })
 
 // ── Verifying an EXISTING ABHA (login by ABHA number / Aadhaar, or find by mobile) ──
-export type VerifyMode = 'abha-number-mobile' | 'abha-number-aadhaar' | 'aadhaar'
+export type VerifyMode = 'abha-number-mobile' | 'abha-number-aadhaar' | 'aadhaar' | 'address-mobile' | 'address-aadhaar'
 export interface FoundAbha { index: number; abhaNumber: string; name: string; gender: string; kycVerified: boolean }
 export const abhaLoginOtp = (businessId: string, mode: VerifyMode, value: string, memberId: string, consentVersion?: string) =>
   gateway<{ ok: true; txnId: string; message: string }>({ action: 'abha-login-otp', businessId, mode, value, memberId, ...(consentVersion ? { consent: true, consentVersion } : {}) })
@@ -98,3 +98,7 @@ export interface AbhaShare {
 }
 export const shareLink = (businessId: string, shareId: string, memberId: string) =>
   gateway<{ ok: true }>({ action: 'share-link', businessId, shareId, memberId })
+
+// ── ABHA-address login: ABDM says which ways in the address offers ──
+export const abhaAddrSearch = (businessId: string, value: string) =>
+  gateway<{ ok: true; address: string; ways: ('mobile' | 'aadhaar')[]; others: number }>({ action: 'abha-addr-search', businessId, value })

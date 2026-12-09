@@ -1,6 +1,6 @@
 // Tests the ABHA creation steps against a FAKE ABDM (no network, no real Aadhaar number).
 //   node scripts/abdm-abha-test.mjs
-import { isAadhaar, isOtp, isMobile, isAddressName, formatAbhaNumber, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress, getCard, loginRequestOtp, loginVerify, verifyScope, findAbhaByMobile, findAbhaSendOtp, getProfile, isAbhaNumber, usesAadhaar } from '../supabase/functions/_shared/abdm/abha.ts'
+import { isAadhaar, isOtp, isMobile, isAddressName, formatAbhaNumber, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress, getCard, searchAddress, normaliseAddress, verifyPath, isAddressMode, loginRequestOtp, loginVerify, verifyScope, findAbhaByMobile, findAbhaSendOtp, getProfile, isAbhaNumber, usesAadhaar } from '../supabase/functions/_shared/abdm/abha.ts'
 let bad = 0
 const ok = (name, cond) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}`); if (!cond) bad++ }
 const SEEN = []   // every outgoing request, to prove nothing sensitive goes out in the clear
@@ -112,5 +112,29 @@ cd = await getCard(raw({ status: 400, contentType: 'application/json', base64: B
 ok('card: ABDM\'s error message is shown, not a broken image', !cd.ok && cd.error === 'Invalid X-token' && cd.status === 400)
 cd = await getCard(raw({ status: 200, contentType: 'text/html', base64: Buffer.from('<html>').toString('base64'), size: 6 }), { xToken: 'XTOK', download: false })
 ok('card: an HTML answer is not treated as a card', !cd.ok)
+
+// ── ABHA-address login ──
+ok('address: a bare name gets the domain; bad ones refused', normaliseAddress('Ravi.K7', 'sbx') === 'ravi.k7@sbx' && normaliseAddress('ravi@abdm', 'sbx') === 'ravi@abdm' && normaliseAddress('a b', 'sbx') === null && normaliseAddress('ravi@gmail.com', 'abdm') === null)
+let sa = await searchAddress(mk(() => ({ status: 200, body: { authMethods: ['MOBILE_OTP', 'AADHAAR_OTP', 'DEMOGRAPHIC'] } })), 'ravi.k7', 'sbx')
+ok('address search: offers exactly the OTP ways listed, counts the rest', sa.ok && sa.ways.includes('mobile') && sa.ways.includes('aadhaar') && sa.ways.length === 2 && sa.others === 1 && sa.address === 'ravi.k7@sbx')
+sa = await searchAddress(mk(() => ({ status: 200, body: { authMethods: ['MOBILE_OTP'] } })), 'ravi.k7@sbx', 'sbx')
+ok('address search: a method not listed is not offered', sa.ok && sa.ways.length === 1 && sa.ways[0] === 'mobile')
+sa = await searchAddress(mk(() => ({ status: 200, body: { authMethods: ['FINGERPRINT'] } })), 'ravi.k7', 'sbx')
+ok('address search: only unsupported ways -> refused with a reason', !sa.ok)
+ok('address search: unknown address says not found', !(await searchAddress(mk(() => ({ status: 404, body: {} })), 'nobody123', 'sbx')).ok)
+SEEN.length = 0
+let ar = await loginRequestOtp(mk((path) => ({ status: 200, body: { txnId: 'T-ADDR', message: 'OTP sent' } })), { mode: 'address-mobile', value: 'ravi.k7', domain: 'sbx' })
+const call0 = SEEN[0]
+ok('address OTP: PHR endpoint, address scope, encrypted address, abdm system', ar.ok && call0.path === '/abha/api/v3/phr/web/login/abha/request/otp' && call0.init.body.scope.join() === 'abha-address-login,mobile-verify' && call0.init.body.loginHint === 'abha-address' && call0.init.body.otpSystem === 'abdm' && String(call0.init.body.loginId).startsWith('ENC(') && !JSON.stringify(call0.init.body).includes('ravi.k7'))
+SEEN.length = 0
+ar = await loginRequestOtp(mk(() => ({ status: 200, body: { txnId: 'T2' } })), { mode: 'address-aadhaar', value: 'ravi.k7@sbx' })
+ok('address OTP via Aadhaar uses aadhaar-verify / aadhaar system', ar.ok && SEEN[0].init.body.scope.join() === 'abha-address-login,aadhaar-verify' && SEEN[0].init.body.otpSystem === 'aadhaar')
+ok('address modes: verify goes to the PHR verify path and Aadhaar-based one needs the terms', verifyPath('address-mobile') === '/abha/api/v3/phr/web/login/abha/verify' && verifyPath('abha-number-mobile') === '/abha/api/v3/profile/login/verify' && isAddressMode('address-aadhaar'))
+SEEN.length = 0
+await loginVerify(mk(() => ({ status: 200, body: { token: 'TK', authResult: 'success' } })), { scope: ['abha-address-login', 'mobile-verify'], txnId: 'T', otp: '123456', path: verifyPath('address-mobile') })
+ok('address verify: posted to the PHR verify path', SEEN[0].path === '/abha/api/v3/phr/web/login/abha/verify')
+SEEN.length = 0
+const gp = await getProfile(mk(() => ({ status: 200, body: { abhaNumber: '91-1111-2222-3333', name: 'Ravi K', gender: 'M', yearOfBirth: '1990', monthOfBirth: '7', dayOfBirth: '4' } })), 'TK', true)
+ok('address profile: read from the PHR profile path, X-token sent', gp.ok && SEEN[0].path === '/abha/api/v3/phr/web/login/profile/abha-profile' && SEEN[0].init.headers['X-token'] === 'Bearer TK' && gp.profile.abhaNumber === '91-1111-2222-3333')
 console.log(bad ? `\n${bad} FAILED` : '\nAll good.')
 process.exit(bad ? 1 : 0)

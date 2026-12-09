@@ -15,6 +15,7 @@
 //       Verifying an EXISTING ABHA (mode: 'abha-number-mobile' | 'abha-number-aadhaar' | 'aadhaar'):
 //       { action: 'abha-login-otp', businessId, mode, value, consent?, consentVersion? }
 //       { action: 'abha-login-verify', businessId, mode, txnId, otp, memberId }  → profile (+ who it is already linked to here)
+//       { action: 'abha-addr-search', businessId, value }   which ways in an ABHA address offers; modes address-mobile / address-aadhaar use abha-login-otp/verify
 //       { action: 'abha-find', businessId, mobile }                  every ABHA on a mobile, masked
 //       { action: 'abha-find-otp', businessId, txnId, index }        OTP for the chosen one
 //       { action: 'abha-find-verify', businessId, txnId, otp, memberId }
@@ -37,7 +38,7 @@ import { parseShare, buildOnShare, verifyJwt, type Jwk } from '../_shared/abdm/s
 import { encryptForAbdm } from '../_shared/abdm/crypto.ts'
 import {
   CONSENT, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress,
-  loginRequestOtp, loginVerify, verifyScope, FIND_VERIFY_SCOPE, findAbhaByMobile, findAbhaSendOtp, getProfile, usesAadhaar, getCard, type LoginMode, type Deps,
+  loginRequestOtp, loginVerify, verifyScope, FIND_VERIFY_SCOPE, findAbhaByMobile, findAbhaSendOtp, getProfile, usesAadhaar, getCard, searchAddress, isAddressMode, verifyPath, type LoginMode, type Deps,
 } from '../_shared/abdm/abha.ts'
 
 Deno.serve(async (req) => {
@@ -134,6 +135,10 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
       await log(r.isNew ? 'abha_created' : 'abha_existing', { patient_member_id: memberId })
       return json({ ok: true, txnId: r.txnId, isNew: r.isNew, profile: r.profile })
     }
+    case 'abha-addr-search': {
+      const r = await searchAddress(deps, str('value'), config().cmId === 'sbx' ? 'sbx' : 'abdm')
+      return r.ok ? json({ ok: true, address: r.address, ways: r.ways, others: r.others }) : json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502)
+    }
     case 'abha-login-otp': {
       const mode = str('mode') as LoginMode
       // The Aadhaar-based ways send an OTP to the Aadhaar-linked mobile: NHA's terms apply to them.
@@ -144,7 +149,7 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
       const { count } = await db.from('abdm_abha_events').select('id', { count: 'exact', head: true }).eq('created_by', uid).eq('kind', 'otp_requested').gte('created_at', since)
       if ((count ?? 0) >= 6) return json({ error: 'Too many OTP requests. Try again in 10 minutes.' }, 429)
       if (usesAadhaar(mode)) await log('consent', { consent_code: CONSENT.code, consent_version: CONSENT.version, patient_member_id: memberId })
-      const r = await loginRequestOtp(deps, { mode, value: str('value') })
+      const r = await loginRequestOtp(deps, { mode, value: str('value'), domain: config().cmId === 'sbx' ? 'sbx' : 'abdm' })
       if (!r.ok) { await log('failed', { detail: `login_otp ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
       await log('otp_requested', { patient_member_id: memberId, detail: `verify:${mode}` })
       return json({ ok: true, txnId: r.txnId, message: r.message })
@@ -166,9 +171,10 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
     case 'abha-find-verify': {
       const scope = body.action === 'abha-find-verify' ? FIND_VERIFY_SCOPE : verifyScope(str('mode') as LoginMode)
       if (!scope) return json({ error: 'Unknown way of verifying' }, 400)
-      const v = await loginVerify(deps, { scope, txnId: str('txnId'), otp: str('otp') })
+      const viaAddress = body.action === 'abha-login-verify' && isAddressMode(str('mode') as LoginMode)
+      const v = await loginVerify(deps, { scope, txnId: str('txnId'), otp: str('otp'), path: body.action === 'abha-login-verify' ? verifyPath(str('mode') as LoginMode) : undefined })
       if (!v.ok) { await log('failed', { detail: `verify ${v.status}` }); return json({ error: v.error }, v.status >= 400 && v.status < 600 ? v.status : 502) }
-      const p = await getProfile(deps, v.xToken)
+      const p = await getProfile(deps, v.xToken, viaAddress)
       if (!p.ok) return json({ error: p.error }, p.status >= 400 && p.status < 600 ? p.status : 502)
       // The user's token stays here, under the txnId the person started with.
       await db.from('abdm_flows').upsert({ txn_id: str('txnId'), business_id: businessId, created_by: uid, x_token: v.xToken,
