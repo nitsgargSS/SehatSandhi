@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { BIZ } from '../business/shared'
 import { abdmEnabled, setAbha, formatAbhaNumber } from '../../lib/abdmApi'
 import AbhaCreate from './AbhaCreate'
+import AbhaLink from './AbhaLink'
 import type { PatientSummary } from '../../lib/patientsApi'
 
 // 0287: the patient's ABHA in their header, for a clinic with ABDM switched on.
@@ -20,6 +21,7 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [creating, setCreating] = useState(false)
+  const [linking, setLinking] = useState(false)
   useEffect(() => { abdmEnabled(businessId).then(setOn).catch(() => setOn(false)) }, [businessId])
   if (!on) return null
 
@@ -31,6 +33,8 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
   }
   const digits = edit ? edit.number.replace(/\D/g, '').length : 0
   // 0358: the patient's own ABHA, created with their Aadhaar OTP.
+  if (linking) return <AbhaLink businessId={businessId} memberId={memberId} patientName={summary.full_name} initialNumber={summary.abha_number}
+    onDone={() => { setLinking(false); onSaved() }} onCancel={() => setLinking(false)} />
   if (creating) return <AbhaCreate businessId={businessId} memberId={memberId} patientName={summary.full_name} patientPhone={(summary as { phone?: string | null }).phone ?? null}
     onDone={() => { setCreating(false); onSaved() }} onCancel={() => setCreating(false)} />
 
@@ -45,11 +49,14 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
             background: summary.abha_verified_at ? '#e5f4e4' : '#f9eeda', color: summary.abha_verified_at ? '#1f6b2c' : '#8a5a00' }}>
             {summary.abha_verified_at ? 'Verified by ABDM' : 'Not verified'}
           </span>
+          {!summary.abha_verified_at && <button style={link} onClick={() => setLinking(true)}>Verify with ABDM</button>}
           <button style={link} onClick={() => setEdit({ number: summary.abha_number ?? '', address: summary.abha_address ?? '' })}>Change</button>
         </>
       ) : (
         <>
           <button style={link} onClick={() => setCreating(true)}>Create ABHA with Aadhaar OTP</button>
+          <span>·</span>
+          <button style={link} onClick={() => setLinking(true)}>Verify an existing ABHA with OTP</button>
           <span>·</span>
           <button style={link} onClick={() => setEdit({ number: '', address: '' })}>Add an existing ABHA</button>
         </>

@@ -63,3 +63,17 @@ export const abhaClaim = (businessId: string, txnId: string, abhaAddress: string
   gateway<{ ok: true; abhaNumber: string; address: string }>({ action: 'abha-claim', businessId, txnId, abhaAddress, memberId })
 export const abhaSave = (businessId: string, txnId: string, memberId: string) =>
   gateway<{ ok: true; abha_number: string; abha_address: string | null }>({ action: 'abha-save', businessId, txnId, memberId })
+
+// ── Verifying an EXISTING ABHA (login by ABHA number / Aadhaar, or find by mobile) ──
+export type VerifyMode = 'abha-number-mobile' | 'abha-number-aadhaar' | 'aadhaar'
+export interface FoundAbha { index: number; abhaNumber: string; name: string; gender: string; kycVerified: boolean }
+export const abhaLoginOtp = (businessId: string, mode: VerifyMode, value: string, memberId: string, consentVersion?: string) =>
+  gateway<{ ok: true; txnId: string; message: string }>({ action: 'abha-login-otp', businessId, mode, value, memberId, ...(consentVersion ? { consent: true, consentVersion } : {}) })
+export const abhaLoginVerify = (businessId: string, mode: VerifyMode, txnId: string, otp: string, memberId: string) =>
+  gateway<{ ok: true; txnId: string; profile: AbhaProfile; linkedTo: { memberId: string; name: string } | null }>({ action: 'abha-login-verify', businessId, mode, txnId, otp, memberId })
+export const abhaFind = (businessId: string, mobile: string) =>
+  gateway<{ ok: true; txnId: string; found: FoundAbha[] }>({ action: 'abha-find', businessId, mobile })
+export const abhaFindOtp = (businessId: string, txnId: string, index: number, memberId: string) =>
+  gateway<{ ok: true; txnId: string; message: string }>({ action: 'abha-find-otp', businessId, txnId, index, memberId })
+export const abhaFindVerify = (businessId: string, txnId: string, otp: string, memberId: string) =>
+  gateway<{ ok: true; txnId: string; profile: AbhaProfile; linkedTo: { memberId: string; name: string } | null }>({ action: 'abha-find-verify', businessId, txnId, otp, memberId })

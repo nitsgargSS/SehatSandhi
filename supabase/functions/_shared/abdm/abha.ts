@@ -61,19 +61,25 @@ export async function requestAadhaarOtp(d: Deps, aadhaar: string): Promise<{ ok:
 export interface AbhaProfile {
   abhaNumber: string; name: string; firstName: string; middleName: string; lastName: string
   gender: string; dob: string; mobile: string; stateName: string; districtName: string; addresses: string[]
+  kycVerified?: boolean
 }
 
 /** ABDM's profile reduced to what the screen and the patient record need: no photo, no token. */
 export function summarise(p: Record<string, unknown>): AbhaProfile {
   const s = (k: string) => (typeof p[k] === 'string' ? (p[k] as string) : '')
   const first = s('firstName'), mid = s('middleName'), last = s('lastName')
+  // enrolment returns dob whole; GET profile/account returns day, month and year apart.
+  const dob = s('dob') || ((s('dayOfBirth') && s('monthOfBirth') && s('yearOfBirth')) ? `${s('dayOfBirth').padStart(2, '0')}-${s('monthOfBirth').padStart(2, '0')}-${s('yearOfBirth')}` : '')
+  const addrs = Array.isArray(p.phrAddress) ? (p.phrAddress as unknown[]).filter((x): x is string => typeof x === 'string') : []
+  if (!addrs.length && s('preferredAbhaAddress')) addrs.push(s('preferredAbhaAddress'))
   return {
     abhaNumber: formatAbhaNumber(s('ABHANumber') || s('healthIdNumber')),
-    name: [first, mid, last].filter(Boolean).join(' '),
+    name: [first, mid, last].filter(Boolean).join(' ') || s('name'),
     firstName: first, middleName: mid, lastName: last,
-    gender: s('gender'), dob: s('dob'), mobile: s('mobile'),
+    gender: s('gender'), dob, mobile: s('mobile'),
     stateName: s('stateName'), districtName: s('districtName'),
-    addresses: Array.isArray(p.phrAddress) ? (p.phrAddress as unknown[]).filter((x): x is string => typeof x === 'string') : [],
+    addresses: addrs,
+    ...(typeof p.kycVerified === 'boolean' ? { kycVerified: p.kycVerified } : {}),
   }
 }
 
@@ -125,4 +131,88 @@ export async function claimAddress(d: Deps, a: { txnId: string; name: string }):
     return { ok: true, abhaNumber: formatAbhaNumber(String(r.body.healthIdNumber ?? '')), address: r.body.preferredAbhaAddress as string }
   }
   return fail(r.status, r.body, 'That ABHA address is not available')
+}
+
+
+// ═══ Verifying an EXISTING ABHA (ABDM M1 login / find) ═══════════════════════
+//   POST profile/login/request/otp   scope, loginHint, loginId (encrypted), otpSystem
+//   POST profile/login/verify        scope, authData.otp {txnId, otpValue (encrypted)} → token (the X-token), accounts[]
+//   POST profile/account/abha/search {scope ["search-abha"], mobile (encrypted)} → txnId, ABHA[] (masked)
+//   GET  profile/account             header X-token: Bearer <token>   → the full profile
+// Paths and bodies checked against NHA's Postman collection (hiecm-m1.postman_collection.json, 9 Dec 2026).
+
+export type LoginMode = 'abha-number-mobile' | 'abha-number-aadhaar' | 'aadhaar'
+const LOGIN: Record<LoginMode, { scope: string[]; hint: string; system: string }> = {
+  'abha-number-mobile': { scope: ['abha-login', 'mobile-verify'], hint: 'abha-number', system: 'abdm' },
+  'abha-number-aadhaar': { scope: ['abha-login', 'aadhaar-verify'], hint: 'abha-number', system: 'aadhaar' },
+  'aadhaar': { scope: ['abha-login', 'aadhaar-verify'], hint: 'aadhaar', system: 'aadhaar' },
+}
+export const isAbhaNumber = (s: string) => /^[0-9]{14}$/.test(s.replace(/-/g, ''))
+/** True for the modes that send the OTP to the Aadhaar-linked mobile (NHA's terms apply). */
+export const usesAadhaar = (m: LoginMode) => m === 'aadhaar' || m === 'abha-number-aadhaar'
+
+export async function loginRequestOtp(d: Deps, a: { mode: LoginMode; value: string }): Promise<{ ok: true; txnId: string; message: string } | Failure> {
+  const m = LOGIN[a.mode]
+  if (!m) return { ok: false, status: 400, error: 'Unknown way of verifying' }
+  const value = m.hint === 'aadhaar' ? a.value.replace(/\D/g, '') : formatAbhaNumber(a.value.replace(/[^0-9-]/g, ''))
+  if (m.hint === 'aadhaar' ? !isAadhaar(value) : !isAbhaNumber(value)) {
+    return { ok: false, status: 400, error: m.hint === 'aadhaar' ? 'Aadhaar Number is not valid' : 'ABHA number must have 14 digits' }
+  }
+  const r = await d.call('/abha/api/v3/profile/login/request/otp', {
+    method: 'POST', body: { scope: m.scope, loginHint: m.hint, loginId: await d.encrypt(value), otpSystem: m.system },
+  })
+  if (r.status === 200 && typeof r.body.txnId === 'string') return { ok: true, txnId: r.body.txnId, message: typeof r.body.message === 'string' ? r.body.message : 'OTP sent' }
+  return fail(r.status, r.body, 'The OTP could not be sent')
+}
+
+/** Check the OTP; on success the response token is the person's X-token. */
+export async function loginVerify(d: Deps, a: { scope: string[]; txnId: string; otp: string }):
+  Promise<{ ok: true; xToken: string; accounts: { abhaNumber: string; name: string }[] } | Failure> {
+  if (!a.txnId) return { ok: false, status: 400, error: 'Start again: the OTP request is missing.' }
+  if (!isOtp(a.otp)) return { ok: false, status: 400, error: 'Enter the 6-digit OTP' }
+  const r = await d.call('/abha/api/v3/profile/login/verify', {
+    method: 'POST', body: { scope: a.scope, authData: { authMethods: ['otp'], otp: { txnId: a.txnId, otpValue: await d.encrypt(a.otp) } } },
+  })
+  // A 200 can still carry a failed or expired OTP: read authResult.
+  const failed = typeof r.body.authResult === 'string' && r.body.authResult.toLowerCase() !== 'success'
+  if (r.status === 200 && !failed && typeof r.body.token === 'string') {
+    const accounts = Array.isArray(r.body.accounts) ? (r.body.accounts as Record<string, unknown>[]).map(x => ({ abhaNumber: String(x.ABHANumber ?? ''), name: String(x.name ?? '') })) : []
+    return { ok: true, xToken: r.body.token, accounts }
+  }
+  if (failed) return { ok: false, status: 422, error: reason(r.body, 'Invalid OTP. Please enter a valid OTP.') }
+  return fail(r.status, r.body, 'Invalid OTP. Please enter a valid OTP.')
+}
+export const verifyScope = (m: LoginMode) => LOGIN[m].scope
+export const FIND_VERIFY_SCOPE = ['abha-login', 'mobile-verify']
+
+export interface FoundAbha { index: number; abhaNumber: string; name: string; gender: string; kycVerified: boolean }
+/** Every ABHA linked to a mobile number: masked, to be chosen from before any OTP is sent (VRFY_ABHA_302). */
+export async function findAbhaByMobile(d: Deps, mobile: string): Promise<{ ok: true; txnId: string; found: FoundAbha[] } | Failure> {
+  if (!isMobile(mobile)) return { ok: false, status: 400, error: 'Please enter a valid mobile number.' }
+  const r = await d.call('/abha/api/v3/profile/account/abha/search', { method: 'POST', body: { scope: ['search-abha'], mobile: await d.encrypt(mobile) } })
+  const body = (Array.isArray(r.body) ? (r.body as unknown[])[0] : r.body) as Record<string, unknown>
+  const list = body?.ABHA
+  if (r.status === 200 && typeof body?.txnId === 'string' && Array.isArray(list)) {
+    return { ok: true, txnId: body.txnId, found: (list as Record<string, unknown>[]).map(x => ({
+      index: Number(x.index), abhaNumber: String(x.ABHANumber ?? ''), name: String(x.name ?? ''), gender: String(x.gender ?? ''), kycVerified: String(x.kycVerified) === 'true',
+    })) }
+  }
+  if (r.status === 404) return { ok: false, status: 404, error: 'ABHA details not found. We did not find any ABHA number linked to this mobile number. Please use an ABHA-linked mobile number.' }
+  return fail(r.status, body ?? {}, 'The search failed')
+}
+/** The OTP goes only after a profile has been chosen, to the mobile linked with THAT profile (VRFY_ABHA_304). */
+export async function findAbhaSendOtp(d: Deps, a: { txnId: string; index: number }): Promise<{ ok: true; txnId: string; message: string } | Failure> {
+  if (!a.txnId || !Number.isInteger(a.index) || a.index < 0) return { ok: false, status: 400, error: 'Choose a profile first.' }
+  const r = await d.call('/abha/api/v3/profile/login/request/otp', {
+    method: 'POST', body: { scope: ['abha-login', 'search-abha', 'mobile-verify'], loginHint: 'index', loginId: await d.encrypt(String(a.index)), otpSystem: 'abdm', txnId: a.txnId },
+  })
+  if (r.status === 200 && typeof r.body.txnId === 'string') return { ok: true, txnId: r.body.txnId, message: typeof r.body.message === 'string' ? r.body.message : 'OTP sent' }
+  return fail(r.status, r.body, 'The OTP could not be sent')
+}
+
+/** The full profile of the person who has just verified. */
+export async function getProfile(d: Deps, xToken: string): Promise<{ ok: true; profile: AbhaProfile } | Failure> {
+  const r = await d.call('/abha/api/v3/profile/account', { method: 'GET', headers: { 'X-token': `Bearer ${xToken}` } })
+  if (r.status === 200 && r.body && (r.body.ABHANumber || r.body.healthIdNumber)) return { ok: true, profile: summarise(r.body) }
+  return fail(r.status, r.body, 'The ABHA profile could not be read')
 }

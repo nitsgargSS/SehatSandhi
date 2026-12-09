@@ -12,6 +12,13 @@
 //       { action: 'abha-suggest', businessId, txnId }                          address suggestions
 //       { action: 'abha-claim', businessId, txnId, abhaAddress }               choose the address
 //       { action: 'abha-save', businessId, memberId, txnId }                   link it to the patient, verified
+//       Verifying an EXISTING ABHA (mode: 'abha-number-mobile' | 'abha-number-aadhaar' | 'aadhaar'):
+//       { action: 'abha-login-otp', businessId, mode, value, consent?, consentVersion? }
+//       { action: 'abha-login-verify', businessId, mode, txnId, otp, memberId }  → profile (+ who it is already linked to here)
+//       { action: 'abha-find', businessId, mobile }                  every ABHA on a mobile, masked
+//       { action: 'abha-find-otp', businessId, txnId, index }        OTP for the chosen one
+//       { action: 'abha-find-verify', businessId, txnId, otp, memberId }
+//       then abha-save links it, as above.
 //
 // Deploy with --no-verify-jwt: ABDM's callbacks carry no Supabase token. Every
 // staff action checks the caller itself. Nothing here returns or logs a token,
@@ -24,7 +31,10 @@ import { corsHeaders, json } from '../_shared/cors.ts'
 import { caller } from '../_shared/caller.ts'
 import { checkSession, abdmPublicKey, abhaCall, config, isConfigured } from '../_shared/abdm/client.ts'
 import { encryptForAbdm } from '../_shared/abdm/crypto.ts'
-import { CONSENT, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress, type Deps } from '../_shared/abdm/abha.ts'
+import {
+  CONSENT, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress,
+  loginRequestOtp, loginVerify, verifyScope, FIND_VERIFY_SCOPE, findAbhaByMobile, findAbhaSendOtp, getProfile, usesAadhaar, type LoginMode, type Deps,
+} from '../_shared/abdm/abha.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -118,6 +128,57 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
         abha_number: r.profile.abhaNumber, profile: r.profile, expires_at: new Date(Date.now() + 30 * 60_000).toISOString() })
       await log(r.isNew ? 'abha_created' : 'abha_existing', { patient_member_id: memberId })
       return json({ ok: true, txnId: r.txnId, isNew: r.isNew, profile: r.profile })
+    }
+    case 'abha-login-otp': {
+      const mode = str('mode') as LoginMode
+      // The Aadhaar-based ways send an OTP to the Aadhaar-linked mobile: NHA's terms apply to them.
+      if (usesAadhaar(mode) && (body.consent !== true || str('consentVersion') !== CONSENT.version)) {
+        return json({ error: 'Please read and accept the terms first.' }, 400)
+      }
+      const since = new Date(Date.now() - 10 * 60_000).toISOString()
+      const { count } = await db.from('abdm_abha_events').select('id', { count: 'exact', head: true }).eq('created_by', uid).eq('kind', 'otp_requested').gte('created_at', since)
+      if ((count ?? 0) >= 6) return json({ error: 'Too many OTP requests. Try again in 10 minutes.' }, 429)
+      if (usesAadhaar(mode)) await log('consent', { consent_code: CONSENT.code, consent_version: CONSENT.version, patient_member_id: memberId })
+      const r = await loginRequestOtp(deps, { mode, value: str('value') })
+      if (!r.ok) { await log('failed', { detail: `login_otp ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
+      await log('otp_requested', { patient_member_id: memberId, detail: `verify:${mode}` })
+      return json({ ok: true, txnId: r.txnId, message: r.message })
+    }
+    case 'abha-find': {
+      const r = await findAbhaByMobile(deps, str('mobile'))
+      return r.ok ? json({ ok: true, txnId: r.txnId, found: r.found }) : json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502)
+    }
+    case 'abha-find-otp': {
+      const since = new Date(Date.now() - 10 * 60_000).toISOString()
+      const { count } = await db.from('abdm_abha_events').select('id', { count: 'exact', head: true }).eq('created_by', uid).eq('kind', 'otp_requested').gte('created_at', since)
+      if ((count ?? 0) >= 6) return json({ error: 'Too many OTP requests. Try again in 10 minutes.' }, 429)
+      const r = await findAbhaSendOtp(deps, { txnId: str('txnId'), index: Number(body.index) })
+      if (!r.ok) { await log('failed', { detail: `find_otp ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
+      await log('otp_requested', { patient_member_id: memberId, detail: 'verify:find' })
+      return json({ ok: true, txnId: r.txnId, message: r.message })
+    }
+    case 'abha-login-verify':
+    case 'abha-find-verify': {
+      const scope = body.action === 'abha-find-verify' ? FIND_VERIFY_SCOPE : verifyScope(str('mode') as LoginMode)
+      if (!scope) return json({ error: 'Unknown way of verifying' }, 400)
+      const v = await loginVerify(deps, { scope, txnId: str('txnId'), otp: str('otp') })
+      if (!v.ok) { await log('failed', { detail: `verify ${v.status}` }); return json({ error: v.error }, v.status >= 400 && v.status < 600 ? v.status : 502) }
+      const p = await getProfile(deps, v.xToken)
+      if (!p.ok) return json({ error: p.error }, p.status >= 400 && p.status < 600 ? p.status : 502)
+      // The user's token stays here, under the txnId the person started with.
+      await db.from('abdm_flows').upsert({ txn_id: str('txnId'), business_id: businessId, created_by: uid, x_token: v.xToken,
+        abha_number: p.profile.abhaNumber, abha_address: p.profile.addresses[0] ?? null, profile: p.profile,
+        expires_at: new Date(Date.now() + 30 * 60_000).toISOString() })
+      await log('abha_existing', { patient_member_id: memberId })
+      // Already on a patient of THIS clinic? (VRFY_ABHA_308: no duplicate registration.)
+      const { data: hit } = await db.from('patient_members').select('id, full_name').eq('abha_number', p.profile.abhaNumber).eq('status', 'active')
+      let linkedTo: { memberId: string; name: string } | null = null
+      for (const h of (hit ?? []) as { id: string; full_name: string }[]) {
+        if (h.id === memberId) continue
+        const { data: bp } = await db.from('business_patients').select('patient_member_id').eq('business_id', businessId).eq('patient_member_id', h.id).maybeSingle()
+        if (bp) { linkedTo = { memberId: h.id, name: h.full_name }; break }
+      }
+      return json({ ok: true, txnId: str('txnId'), profile: p.profile, linkedTo })
     }
     case 'abha-suggest': {
       if (!(await flow())) return json({ error: 'This ABHA session has ended. Start again.' }, 409)

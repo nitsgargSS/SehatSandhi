@@ -1,6 +1,6 @@
 // Tests the ABHA creation steps against a FAKE ABDM (no network, no real Aadhaar number).
 //   node scripts/abdm-abha-test.mjs
-import { isAadhaar, isOtp, isMobile, isAddressName, formatAbhaNumber, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress } from '../supabase/functions/_shared/abdm/abha.ts'
+import { isAadhaar, isOtp, isMobile, isAddressName, formatAbhaNumber, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress, loginRequestOtp, loginVerify, verifyScope, findAbhaByMobile, findAbhaSendOtp, getProfile, isAbhaNumber, usesAadhaar } from '../supabase/functions/_shared/abdm/abha.ts'
 let bad = 0
 const ok = (name, cond) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}`); if (!cond) bad++ }
 const SEEN = []   // every outgoing request, to prove nothing sensitive goes out in the clear
@@ -61,5 +61,45 @@ ok('claim: the address goes without its ending, lower-case, as the default', c.o
 ok('claim: an invalid address is refused before any call', (await claimAddress(d, { txnId: 'T2', name: 'ab' })).ok === false)
 d = mk(() => ({ status: 409, body: { message: 'ABHA address already exists.' } }))
 ok('claim: "already exists" comes back as ABDM\'s message', (await claimAddress(d, { txnId: 'T2', name: 'test.patient90' })).error === 'ABHA address already exists.')
+
+// ── verifying an existing ABHA ──
+d = mk(() => ({ status: 200, body: { txnId: 'L1', message: 'OTP sent to ABHA-linked mobile ending with ******3210' } }))
+let l = await loginRequestOtp(d, { mode: 'abha-number-mobile', value: '91123456789015' })
+let q = SEEN.at(-1)
+ok('login: ABHA number + ABHA-mobile OTP uses mobile-verify / abha-number / abdm, number sent with dashes, encrypted', l.ok && q.init.body.scope.join() === 'abha-login,mobile-verify' && q.init.body.loginHint === 'abha-number' && q.init.body.otpSystem === 'abdm' && q.init.body.loginId.includes(Buffer.from('91-1234-5678-9015').toString('base64')) && !JSON.stringify(q).includes('91123456789015'))
+l = await loginRequestOtp(d, { mode: 'abha-number-aadhaar', value: '91-1234-5678-9015' })
+q = SEEN.at(-1)
+ok('login: ABHA number + Aadhaar OTP uses aadhaar-verify / aadhaar', l.ok && q.init.body.scope.join() === 'abha-login,aadhaar-verify' && q.init.body.otpSystem === 'aadhaar')
+l = await loginRequestOtp(d, { mode: 'aadhaar', value: AADHAAR })
+q = SEEN.at(-1)
+ok('login: Aadhaar number uses loginHint aadhaar, encrypted', l.ok && q.init.body.loginHint === 'aadhaar' && !JSON.stringify(q).includes(AADHAAR))
+ok('login: a bad ABHA number or Aadhaar is refused before any call', (await loginRequestOtp(d, { mode: 'abha-number-mobile', value: '1234' })).ok === false && (await loginRequestOtp(d, { mode: 'aadhaar', value: '12' })).ok === false)
+ok('which modes need the Aadhaar terms', usesAadhaar('aadhaar') && usesAadhaar('abha-number-aadhaar') && !usesAadhaar('abha-number-mobile') && isAbhaNumber('91-1234-5678-9015'))
+d = mk(() => ({ status: 200, body: { authResult: 'success', token: 'XTOK', accounts: [{ ABHANumber: '91-1234-5678-9015', name: 'Test Patient' }] } }))
+let v = await loginVerify(d, { scope: verifyScope('abha-number-aadhaar'), txnId: 'L1', otp: OTP })
+q = SEEN.at(-1)
+ok('verify: the token comes back as the X-token, with the accounts', v.ok && v.xToken === 'XTOK' && v.accounts[0].abhaNumber === '91-1234-5678-9015')
+ok('verify: right path and scope, OTP encrypted', q.path === '/abha/api/v3/profile/login/verify' && q.init.body.scope.join() === 'abha-login,aadhaar-verify' && !JSON.stringify(q).includes(`"${OTP}"`))
+d = mk(() => ({ status: 200, body: { authResult: 'failed', message: 'Invalid OTP. Please enter a valid OTP.' } }))
+v = await loginVerify(d, { scope: verifyScope('aadhaar'), txnId: 'L1', otp: OTP })
+ok('verify: a 200 with a failed authResult is a failure with ABDM\'s message', !v.ok && v.error === 'Invalid OTP. Please enter a valid OTP.')
+// find by mobile
+d = mk(() => ({ status: 200, body: { txnId: 'S1', ABHA: [{ index: 1, ABHANumber: 'xx-xxxx-xxxx-XX31', name: 'Test Patient', gender: 'M', kycVerified: 'true' }, { index: 2, ABHANumber: 'xx-xxxx-xxxx-XX77', name: 'Second Person', gender: 'F', kycVerified: 'false' }] } }))
+let f = await findAbhaByMobile(d, '9876543210')
+q = SEEN.at(-1)
+ok('find: masked list returned, mobile sent encrypted, no OTP involved', f.ok && f.found.length === 2 && f.found[0].kycVerified === true && f.found[1].kycVerified === false && q.path.endsWith('/profile/account/abha/search') && !JSON.stringify(q).includes('9876543210'))
+ok('find: an invalid mobile is refused with NHA\'s wording', (await findAbhaByMobile(d, '12345')).error === 'Please enter a valid mobile number.')
+d = mk(() => ({ status: 404, body: { error: { code: 'ABDM-1114', message: 'x' } } }))
+ok('find: no ABHA for the mobile gives NHA\'s wording', (await findAbhaByMobile(d, '9876543210')).error.startsWith('ABHA details not found.'))
+d = mk(() => ({ status: 200, body: { txnId: 'S2', message: 'OTP sent' } }))
+const fo = await findAbhaSendOtp(d, { txnId: 'S1', index: 2 })
+q = SEEN.at(-1)
+ok('find: the OTP goes for the CHOSEN profile (loginHint index, txnId of the search)', fo.ok && q.init.body.loginHint === 'index' && q.init.body.txnId === 'S1' && q.init.body.scope.join() === 'abha-login,search-abha,mobile-verify')
+ok('find: no profile chosen, no OTP', (await findAbhaSendOtp(d, { txnId: 'S1', index: -1 })).ok === false)
+// profile
+d = mk(() => ({ status: 200, body: { ABHANumber: '91-1234-5678-9015', preferredAbhaAddress: 'test.patient90@sbx', firstName: 'Test', middleName: '', lastName: 'Patient', dayOfBirth: '1', monthOfBirth: '1', yearOfBirth: '1990', gender: 'M', mobile: 'xxxxxx3210', kycVerified: true, profilePhoto: 'BIGPHOTO' } }))
+const pr = await getProfile(d, 'XTOK')
+q = SEEN.at(-1)
+ok('profile: summarised with date of birth and preferred address; token sent as X-token Bearer', pr.ok && pr.profile.dob === '01-01-1990' && pr.profile.addresses[0] === 'test.patient90@sbx' && pr.profile.kycVerified === true && q.init.headers['X-token'] === 'Bearer XTOK' && !JSON.stringify(pr).includes('BIGPHOTO'))
 console.log(bad ? `\n${bad} FAILED` : '\nAll good.')
 process.exit(bad ? 1 : 0)

@@ -1,0 +1,219 @@
+import { useEffect, useRef, useState } from 'react'
+import { BIZ } from '../business/shared'
+import { ABHA_CONSENT, ABHA_CONSENT_TEXT } from '../../lib/abhaConsent'
+import { formatAbhaNumber, abhaLoginOtp, abhaLoginVerify, abhaFind, abhaFindOtp, abhaFindVerify, abhaSave, type AbhaProfile, type FoundAbha, type VerifyMode } from '../../lib/abdmApi'
+
+// 0358: link a patient's EXISTING ABHA by proving it with an OTP (ABDM M1 verification):
+//   • by ABHA number — OTP to the ABHA-linked mobile, or to the Aadhaar-linked mobile
+//   • by mobile number — ABDM lists every ABHA on it (masked); choose one; OTP goes to THAT profile's mobile
+//   • by Aadhaar number — OTP to the Aadhaar-linked mobile
+// The Aadhaar-based ways need the patient to accept NHA's terms first. A confirmed ABHA is saved as
+// VERIFIED by ABDM. One already on another patient of this clinic is refused, not duplicated.
+
+const box: React.CSSProperties = { marginTop: 8, padding: 14, borderRadius: 10, background: '#f6faf8', border: `1px solid ${BIZ.border}`, display: 'grid', gap: 10, maxWidth: 620 }
+const input: React.CSSProperties = { padding: '8px 11px', borderRadius: 8, border: `1px solid ${BIZ.border}`, fontSize: 14 }
+const primary = (off: boolean): React.CSSProperties => ({ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#0f6b4a', color: '#fff', fontWeight: 700, cursor: off ? 'default' : 'pointer', opacity: off ? .55 : 1 })
+const ghost: React.CSSProperties = { padding: '8px 14px', borderRadius: 8, border: `1px solid ${BIZ.border}`, background: '#fff', cursor: 'pointer' }
+const MAX_RESENDS = 2, RESEND_WAIT = 60
+
+type Way = 'abha-mobile' | 'abha-aadhaar' | 'find' | 'aadhaar'
+type Step = 'way' | 'terms' | 'input' | 'pick' | 'otp' | 'profile' | 'done'
+const WAYS: { id: Way; label: string; hint: string }[] = [
+  { id: 'abha-mobile', label: 'ABHA number — OTP to the ABHA-linked mobile', hint: 'The patient has their ABHA number.' },
+  { id: 'abha-aadhaar', label: 'ABHA number — OTP to the Aadhaar-linked mobile', hint: 'Use if the ABHA mobile is no longer with the patient.' },
+  { id: 'find', label: 'Mobile number — find the patient\'s ABHA', hint: 'The patient does not know their ABHA number.' },
+  { id: 'aadhaar', label: 'Aadhaar number — OTP to the Aadhaar-linked mobile', hint: 'Finds the ABHA that belongs to this Aadhaar.' },
+]
+const modeOf = (w: Way): VerifyMode | null => w === 'abha-mobile' ? 'abha-number-mobile' : w === 'abha-aadhaar' ? 'abha-number-aadhaar' : w === 'aadhaar' ? 'aadhaar' : null
+
+export default function AbhaLink({ businessId, memberId, patientName, initialNumber, onDone, onCancel }: {
+  businessId: string; memberId: string; patientName: string; initialNumber?: string | null; onDone: () => void; onCancel: () => void
+}) {
+  const [step, setStep] = useState<Step>('way')
+  const [way, setWay] = useState<Way>(initialNumber ? 'abha-mobile' : 'abha-mobile')
+  const [agreed, setAgreed] = useState(false)
+  const [value, setValue] = useState(initialNumber ?? '')
+  const [txnId, setTxnId] = useState('')
+  const [found, setFound] = useState<FoundAbha[]>([])
+  const [pick, setPick] = useState<number | null>(null)
+  const [message, setMessage] = useState('')
+  const [otp, setOtp] = useState('')
+  const [resends, setResends] = useState(0)
+  const [wait, setWait] = useState(0)
+  const [profile, setProfile] = useState<AbhaProfile | null>(null)
+  const [linkedTo, setLinkedTo] = useState<{ memberId: string; name: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [saved, setSaved] = useState<{ number: string; address: string | null } | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (wait <= 0) return
+    timer.current = window.setTimeout(() => setWait(w => w - 1), 1000)
+    return () => window.clearTimeout(timer.current)
+  }, [wait])
+
+  const needsTerms = way === 'abha-aadhaar' || way === 'aadhaar'
+  const digits = value.replace(/\D/g, '')
+  const valueOk = way === 'aadhaar' ? digits.length === 12 : way === 'find' ? /^[6-9][0-9]{9}$/.test(digits) : digits.length === 14
+  const label = way === 'aadhaar' ? 'Aadhaar number (12 digits)' : way === 'find' ? 'Patient\'s mobile number (10 digits)' : 'ABHA number (14 digits)'
+  const bad = (e: unknown) => setErr((e as Error).message)
+
+  const start = async (resend: boolean) => {
+    setBusy(true); setErr('')
+    try {
+      if (way === 'find') {
+        if (resend && pick !== null) {
+          const r = await abhaFindOtp(businessId, txnId, pick, memberId); setTxnId(r.txnId); setMessage(r.message); setOtp(''); setWait(RESEND_WAIT); setResends(n => n + 1); setStep('otp')
+        } else {
+          const r = await abhaFind(businessId, digits); setTxnId(r.txnId); setFound(r.found); setPick(r.found.length === 1 ? r.found[0].index : null); setStep('pick')
+        }
+      } else {
+        const r = await abhaLoginOtp(businessId, modeOf(way)!, way === 'aadhaar' ? digits : formatAbhaNumber(digits), memberId, needsTerms ? ABHA_CONSENT.version : undefined)
+        setTxnId(r.txnId); setMessage(r.message); setOtp(''); setWait(RESEND_WAIT); if (resend) setResends(n => n + 1); setStep('otp')
+      }
+    } catch (e) { bad(e) } finally { setBusy(false) }
+  }
+  const sendForPick = async () => {
+    if (pick === null) return
+    setBusy(true); setErr('')
+    try { const r = await abhaFindOtp(businessId, txnId, pick, memberId); setTxnId(r.txnId); setMessage(r.message); setOtp(''); setWait(RESEND_WAIT); setStep('otp') }
+    catch (e) { bad(e) } finally { setBusy(false) }
+  }
+  const verify = async () => {
+    setBusy(true); setErr('')
+    try {
+      const r = way === 'find' ? await abhaFindVerify(businessId, txnId, otp, memberId) : await abhaLoginVerify(businessId, modeOf(way)!, txnId, otp, memberId)
+      setTxnId(r.txnId); setProfile(r.profile); setLinkedTo(r.linkedTo); setValue(''); setOtp(''); setStep('profile')
+    } catch (e) { bad(e) } finally { setBusy(false) }
+  }
+  const link = async () => {
+    setBusy(true); setErr('')
+    try { const r = await abhaSave(businessId, txnId, memberId); setSaved({ number: r.abha_number, address: r.abha_address }); setStep('done') }
+    catch (e) { bad(e) } finally { setBusy(false) }
+  }
+  const title = <div style={{ fontSize: 14, fontWeight: 800, color: BIZ.ink }}>Verify the ABHA of {patientName} with an OTP</div>
+  const errBox = err && <div style={{ fontSize: 13, color: '#b3261e' }}>{err}</div>
+
+  if (step === 'way') return (
+    <div style={box}>
+      {title}
+      <div style={{ display: 'grid', gap: 8 }}>
+        {WAYS.map(w => (
+          <label key={w.id} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14, cursor: 'pointer' }}>
+            <input type="radio" name="abha-way" checked={way === w.id} onChange={() => setWay(w.id)} style={{ marginTop: 3 }} />
+            <span><b>{w.label}</b><span style={{ display: 'block', fontSize: 12, color: BIZ.muted }}>{w.hint}</span></span>
+          </label>
+        ))}
+      </div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button style={primary(false)} onClick={() => setStep(needsTerms ? 'terms' : 'input')}>Continue</button>
+        <button style={ghost} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  )
+
+  if (step === 'terms') return (
+    <div style={box}>
+      {title}
+      <div style={{ fontSize: 12.5, color: BIZ.muted }}>An OTP will go to the mobile linked with the patient's Aadhaar. The patient must read and agree to these terms first.</div>
+      <div style={{ padding: 12, borderRadius: 8, background: '#fff', border: `1px solid ${BIZ.border}`, fontSize: 13, lineHeight: 1.55, color: BIZ.ink, whiteSpace: 'pre-wrap' }}>{ABHA_CONSENT_TEXT}</div>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13.5, color: BIZ.ink }}>
+        <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} style={{ marginTop: 3 }} />
+        <span><b>I agree.</b> The patient has read these terms and agrees to them. (Recorded with who confirmed it, and when.)</span>
+      </label>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button disabled={!agreed} style={primary(!agreed)} onClick={() => setStep('input')}>Continue</button>
+        <button style={ghost} onClick={() => setStep('way')}>Back</button>
+      </div>
+    </div>
+  )
+
+  if (step === 'input') return (
+    <div style={box}>
+      {title}
+      <label style={{ fontSize: 13, fontWeight: 700, color: BIZ.ink }}>{label}
+        <input style={{ ...input, display: 'block', marginTop: 4, width: 260, letterSpacing: 1 }} inputMode="numeric" autoFocus autoComplete="off"
+          type={way === 'aadhaar' ? 'password' : 'text'} value={way === 'abha-mobile' || way === 'abha-aadhaar' ? formatAbhaNumber(value) : value}
+          onChange={e => setValue(e.target.value.replace(/[^\d-]/g, '').slice(0, way === 'aadhaar' ? 12 : way === 'find' ? 10 : 17))} aria-label={label} />
+      </label>
+      {value && !valueOk && <div style={{ fontSize: 13, color: '#b3261e' }}>{way === 'aadhaar' ? 'Aadhaar Number is not valid' : way === 'find' ? 'Please enter a valid mobile number.' : 'ABHA number must have 14 digits'}</div>}
+      <div style={{ fontSize: 12, color: BIZ.muted }}>{way === 'find' ? 'ABDM lists the ABHAs on this mobile, masked. No OTP is sent until you choose one.' : 'The number is sent to ABDM to send the OTP. It is not stored.'}</div>
+      {errBox}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button disabled={!valueOk || busy} style={primary(!valueOk || busy)} onClick={() => start(false)}>{busy ? 'Working…' : way === 'find' ? 'Find ABHA' : 'Send OTP'}</button>
+        <button style={ghost} onClick={() => setStep(needsTerms ? 'terms' : 'way')}>Back</button>
+      </div>
+    </div>
+  )
+
+  if (step === 'pick') return (
+    <div style={box}>
+      {title}
+      <div style={{ fontSize: 13, color: BIZ.ink }}>Choose the patient's ABHA:</div>
+      <div style={{ display: 'grid', gap: 6 }}>
+        {found.map(f => (
+          <label key={f.index} style={{ display: 'flex', gap: 8, fontSize: 14, cursor: 'pointer' }}>
+            <input type="radio" name="abha-pick" checked={pick === f.index} onChange={() => setPick(f.index)} />
+            <span><b>{f.name || 'ABHA'}</b> · {f.abhaNumber} · {f.gender}{f.kycVerified ? '' : ' · KYC not done'}</span>
+          </label>
+        ))}
+      </div>
+      <div style={{ fontSize: 12, color: BIZ.muted }}>The OTP goes to the mobile linked with the ABHA you choose.</div>
+      {errBox}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button disabled={pick === null || busy} style={primary(pick === null || busy)} onClick={sendForPick}>{busy ? 'Sending…' : 'Send OTP'}</button>
+        <button style={ghost} onClick={() => setStep('input')}>Back</button>
+      </div>
+    </div>
+  )
+
+  if (step === 'otp') return (
+    <div style={box}>
+      {title}
+      <div style={{ fontSize: 13, color: BIZ.ink }}>{message}</div>
+      <label style={{ fontSize: 13, fontWeight: 700, color: BIZ.ink }}>OTP (6 digits)
+        <input style={{ ...input, display: 'block', marginTop: 4, width: 160, letterSpacing: 3 }} inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={6}
+          value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} aria-label="OTP" />
+      </label>
+      {errBox}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button disabled={otp.length !== 6 || busy} style={primary(otp.length !== 6 || busy)} onClick={verify}>{busy ? 'Checking…' : 'Verify OTP'}</button>
+        {resends >= MAX_RESENDS && wait === 0
+          ? <span style={{ fontSize: 12.5, color: '#b3261e' }}>Maximum OTP resend attempts reached. Please try again after 30 mins</span>
+          : <button disabled={wait > 0 || busy} style={{ ...ghost, opacity: wait > 0 || busy ? .55 : 1 }} onClick={() => start(true)}>{wait > 0 ? `Resend OTP in ${wait}s` : 'Resend OTP'}</button>}
+        <span style={{ fontSize: 12, color: BIZ.muted }}>Resends used: {resends} of {MAX_RESENDS}</span>
+        <button style={ghost} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  )
+
+  if (step === 'profile' && profile) return (
+    <div style={box}>
+      {title}
+      <div style={{ padding: 12, borderRadius: 8, background: '#fff', border: `1px solid ${BIZ.border}`, display: 'grid', gap: 3, fontSize: 13.5 }}>
+        <div><b>ABHA number</b> <span style={{ fontSize: 18, fontWeight: 800 }}>{profile.abhaNumber}</span></div>
+        <div><b>Name</b> {profile.name}</div>
+        <div><b>Date of birth</b> {profile.dob} · <b>Gender</b> {profile.gender}</div>
+        {profile.addresses.length > 0 && <div><b>ABHA address</b> {profile.addresses.join(', ')}</div>}
+        {(profile.districtName || profile.stateName) && <div><b>Place</b> {[profile.districtName, profile.stateName].filter(Boolean).join(', ')}</div>}
+      </div>
+      {linkedTo
+        ? <div style={{ fontSize: 13.5, color: '#b3261e', fontWeight: 700 }}>This ABHA profile is already linked to another patient here ({linkedTo.name}). It cannot be linked twice.</div>
+        : <div style={{ fontSize: 13, color: BIZ.muted }}>The name, date of birth and gender above come from ABDM and cannot be edited here.</div>}
+      {errBox}
+      <div style={{ display: 'flex', gap: 8 }}>
+        {!linkedTo && <button disabled={busy} style={primary(busy)} onClick={link}>{busy ? 'Linking…' : `Link to ${patientName}`}</button>}
+        <button style={ghost} onClick={onCancel}>{linkedTo ? 'Close' : 'Cancel'}</button>
+      </div>
+    </div>
+  )
+
+  return (
+    <div style={box}>
+      {title}
+      <div style={{ fontSize: 14, color: '#1f6b2c', fontWeight: 700 }}>ABHA linked to the patient and verified by ABDM ✓</div>
+      <div style={{ fontSize: 13.5 }}><b>ABHA number</b> {saved?.number}{saved?.address && <> · <b>ABHA address</b> {saved.address}</>}</div>
+      <div><button style={primary(false)} onClick={onDone}>Done</button></div>
+    </div>
+  )
+}
