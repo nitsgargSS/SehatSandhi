@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BIZ } from '../business/shared'
 import { ABHA_CONSENT, ABHA_CONSENT_TEXT } from '../../lib/abhaConsent'
+import AbhaCardView from './AbhaCardView'
 import { formatAbhaNumber, abhaLoginOtp, abhaLoginVerify, abhaFind, abhaFindOtp, abhaFindVerify, abhaSave, type AbhaProfile, type FoundAbha, type VerifyMode } from '../../lib/abdmApi'
 
 // 0358: link a patient's EXISTING ABHA by proving it with an OTP (ABDM M1 verification):
@@ -217,6 +218,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
       {title}
       <div style={{ fontSize: 14, color: '#1f6b2c', fontWeight: 700 }}>ABHA linked to the patient and verified by ABDM ✓</div>
       <div style={{ fontSize: 13.5 }}><b>ABHA number</b> {saved?.number}{saved?.address && <> · <b>ABHA address</b> {saved.address}</>}</div>
+      <AbhaCardView businessId={businessId} txnId={txnId} />
       <div><button style={primary(false)} onClick={onDone}>Done</button></div>
     </div>
   )

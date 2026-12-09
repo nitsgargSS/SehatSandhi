@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BIZ } from '../business/shared'
 import { ABHA_CONSENT, ABHA_CONSENT_TEXT } from '../../lib/abhaConsent'
+import AbhaCardView from './AbhaCardView'
 import { abhaSendOtp, abhaEnrol, abhaSuggest, abhaClaim, abhaSave, type AbhaProfile } from '../../lib/abdmApi'
 
 // 0358: create an ABHA for a patient with their Aadhaar OTP (ABDM M1), step by step:
@@ -198,6 +199,7 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
       {title}
       <div style={{ fontSize: 14, color: '#1f6b2c', fontWeight: 700 }}>ABHA linked to the patient and verified by ABDM ✓</div>
       <div style={{ fontSize: 13.5 }}><b>ABHA number</b> {saved?.number} {saved?.address && <> · <b>ABHA address</b> {saved.address}</>}</div>
+      <AbhaCardView businessId={businessId} txnId={txnId} />
       <div><button style={primary(false)} onClick={onDone}>Done</button></div>
     </div>
   )

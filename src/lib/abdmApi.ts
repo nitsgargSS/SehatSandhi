@@ -85,3 +85,7 @@ export interface AbhaMatch {
 }
 export const abhaMatch = (businessId: string, txnId: string, mobile: string) =>
   gateway<{ ok: true } & AbhaMatch>({ action: 'abha-match', businessId, txnId, mobile })
+
+// ── The ABHA card ──
+export const abhaCard = (businessId: string, txnId: string, download: boolean) =>
+  gateway<{ ok: true; contentType: string; data: string }>({ action: 'abha-card', businessId, txnId, download })

@@ -79,6 +79,20 @@ export async function abhaCall(path: string, init: { method?: string; body?: unk
   return first.status === 401 ? await go(true) : first
 }
 
+/** A call whose answer is a FILE (the ABHA card): returns the bytes as base64 and the content type. Retries once on 401. */
+export async function abhaCallRaw(path: string, init: { headers?: Record<string, string> } = {}) {
+  const c = config()
+  const go = async (force: boolean) => {
+    const res = await fetch(`${c.abha}${path}`, { method: 'GET', headers: { ...baseHeaders(), ...(init.headers ?? {}), Authorization: `Bearer ${await token(force)}` } })
+    const buf = new Uint8Array(await res.arrayBuffer())
+    let bin = ''
+    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
+    return { status: res.status, contentType: res.headers.get('content-type') ?? '', base64: btoa(bin), size: buf.length }
+  }
+  const first = await go(false)
+  return first.status === 401 ? await go(true) : first
+}
+
 let certCache: { key: CryptoKey; at: number } | null = null
 /** ABDM's public key for encrypting Aadhaar, mobile and OTP values. Cached for an hour. */
 export async function abdmPublicKey(): Promise<CryptoKey> {

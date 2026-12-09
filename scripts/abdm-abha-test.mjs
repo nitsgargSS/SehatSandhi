@@ -1,6 +1,6 @@
 // Tests the ABHA creation steps against a FAKE ABDM (no network, no real Aadhaar number).
 //   node scripts/abdm-abha-test.mjs
-import { isAadhaar, isOtp, isMobile, isAddressName, formatAbhaNumber, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress, loginRequestOtp, loginVerify, verifyScope, findAbhaByMobile, findAbhaSendOtp, getProfile, isAbhaNumber, usesAadhaar } from '../supabase/functions/_shared/abdm/abha.ts'
+import { isAadhaar, isOtp, isMobile, isAddressName, formatAbhaNumber, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress, getCard, loginRequestOtp, loginVerify, verifyScope, findAbhaByMobile, findAbhaSendOtp, getProfile, isAbhaNumber, usesAadhaar } from '../supabase/functions/_shared/abdm/abha.ts'
 let bad = 0
 const ok = (name, cond) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}`); if (!cond) bad++ }
 const SEEN = []   // every outgoing request, to prove nothing sensitive goes out in the clear
@@ -101,5 +101,16 @@ d = mk(() => ({ status: 200, body: { ABHANumber: '91-1234-5678-9015', preferredA
 const pr = await getProfile(d, 'XTOK')
 q = SEEN.at(-1)
 ok('profile: summarised with date of birth and preferred address; token sent as X-token Bearer', pr.ok && pr.profile.dob === '01-01-1990' && pr.profile.addresses[0] === 'test.patient90@sbx' && pr.profile.kycVerified === true && q.init.headers['X-token'] === 'Bearer XTOK' && !JSON.stringify(pr).includes('BIGPHOTO'))
+
+// ── the ABHA card ──
+const raw = (res) => ({ raw: async (path, init) => { SEEN.push({ path, init }); return res } })
+let cd = await getCard(raw({ status: 200, contentType: 'image/png', base64: 'iVBORw0KGgo=', size: 8 }), { xToken: 'XTOK', download: false })
+ok('card: an image is passed on with its type, token sent as X-token', cd.ok && cd.contentType === 'image/png' && SEEN.at(-1).path.endsWith('/profile/account/abha-card') && SEEN.at(-1).init.headers['X-token'] === 'Bearer XTOK')
+cd = await getCard(raw({ status: 200, contentType: 'application/pdf; charset=binary', base64: 'JVBERi0=', size: 5 }), { xToken: 'XTOK', download: true })
+ok('card: the download uses its own endpoint and may be a PDF', cd.ok && cd.contentType === 'application/pdf' && SEEN.at(-1).path.endsWith('/profile/account/download-abha-card'))
+cd = await getCard(raw({ status: 400, contentType: 'application/json', base64: Buffer.from(JSON.stringify({ error: { code: 'X', message: 'Invalid X-token' } })).toString('base64'), size: 40 }), { xToken: 'BAD', download: false })
+ok('card: ABDM\'s error message is shown, not a broken image', !cd.ok && cd.error === 'Invalid X-token' && cd.status === 400)
+cd = await getCard(raw({ status: 200, contentType: 'text/html', base64: Buffer.from('<html>').toString('base64'), size: 6 }), { xToken: 'XTOK', download: false })
+ok('card: an HTML answer is not treated as a card', !cd.ok)
 console.log(bad ? `\n${bad} FAILED` : '\nAll good.')
 process.exit(bad ? 1 : 0)

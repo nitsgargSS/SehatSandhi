@@ -18,6 +18,7 @@
 //       { action: 'abha-find', businessId, mobile }                  every ABHA on a mobile, masked
 //       { action: 'abha-find-otp', businessId, txnId, index }        OTP for the chosen one
 //       { action: 'abha-find-verify', businessId, txnId, otp, memberId }
+//       { action: 'abha-card', businessId, txnId, download? }   the ABHA card, as image/PDF base64 (CRT_ABHA_114)
 //       { action: 'abha-match', businessId, txnId, mobile? }   is this person already a patient here? (CRT_ABHA_116)
 //       then abha-save links it, as above.
 //
@@ -30,11 +31,11 @@
 
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { caller } from '../_shared/caller.ts'
-import { checkSession, abdmPublicKey, abhaCall, config, isConfigured } from '../_shared/abdm/client.ts'
+import { checkSession, abdmPublicKey, abhaCall, abhaCallRaw, config, isConfigured } from '../_shared/abdm/client.ts'
 import { encryptForAbdm } from '../_shared/abdm/crypto.ts'
 import {
   CONSENT, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress,
-  loginRequestOtp, loginVerify, verifyScope, FIND_VERIFY_SCOPE, findAbhaByMobile, findAbhaSendOtp, getProfile, usesAadhaar, type LoginMode, type Deps,
+  loginRequestOtp, loginVerify, verifyScope, FIND_VERIFY_SCOPE, findAbhaByMobile, findAbhaSendOtp, getProfile, usesAadhaar, getCard, type LoginMode, type Deps,
 } from '../_shared/abdm/abha.ts'
 
 Deno.serve(async (req) => {
@@ -193,6 +194,12 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
       if (error) return json({ error: error.message }, 409)
       return json({ ok: true, ...(data as Record<string, unknown>) })
     }
+    case 'abha-card': {
+      const f = await flow()
+      if (!f || !f.x_token) return json({ error: 'This ABHA session has ended. Verify the ABHA again to see the card.' }, 409)
+      const r = await getCard({ raw: (path, init) => abhaCallRaw(path, init) }, { xToken: f.x_token as string, download: body.download === true })
+      return r.ok ? json({ ok: true, contentType: r.contentType, data: r.base64 }) : json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502)
+    }
     case 'abha-suggest': {
       if (!(await flow())) return json({ error: 'This ABHA session has ended. Start again.' }, 409)
       const r = await suggestAddresses(deps, str('txnId'))
@@ -213,7 +220,7 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
       const { data, error } = await db.rpc('sehat_abdm_save_abha', { p_business: businessId, p_member: memberId, p_number: f.abha_number, p_address: f.abha_address ?? (Array.isArray(f.profile?.addresses) ? f.profile.addresses[0] ?? null : null), p_by: uid })
       if (error) return json({ error: error.message }, 409)
       await log('linked', { patient_member_id: memberId })
-      await db.from('abdm_flows').delete().eq('txn_id', str('txnId'))     // the user's ABDM token goes with it
+      // The flow (and the user's ABDM token in it) stays until it expires, 30 minutes after it began, so the card can still be shown.
       return json({ ok: true, ...(data as Record<string, unknown>) })
     }
   }

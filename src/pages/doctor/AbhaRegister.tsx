@@ -3,6 +3,7 @@ import { BIZ } from '../business/shared'
 import { abhaMatch, abhaSave, type AbhaMatch, type AbhaProfile } from '../../lib/abdmApi'
 import { registerPatient } from '../../lib/patientsApi'
 import AbhaLink from './AbhaLink'
+import AbhaCardView from './AbhaCardView'
 
 // 0359: register a patient from their ABHA. ABDM confirms who they are (OTP); then:
 //   1. already registered here with this ABHA → open that record, never a second one;
@@ -60,6 +61,7 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
   if (done) return (
     <div style={box}>
       <div style={{ fontSize: 14, color: '#1f6b2c', fontWeight: 700 }}>{done.text}</div>
+      {got && <AbhaCardView businessId={businessId} txnId={got.txnId} />}
       <div style={{ display: 'flex', gap: 8 }}>
         <button style={primary(false)} onClick={() => onOpenPatient(done.memberId)}>Open the patient</button>
         <button style={ghost} onClick={onCancel}>Close</button>

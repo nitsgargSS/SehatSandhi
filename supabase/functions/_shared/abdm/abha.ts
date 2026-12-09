@@ -216,3 +216,22 @@ export async function getProfile(d: Deps, xToken: string): Promise<{ ok: true; p
   if (r.status === 200 && r.body && (r.body.ABHANumber || r.body.healthIdNumber)) return { ok: true, profile: summarise(r.body) }
   return fail(r.status, r.body, 'The ABHA profile could not be read')
 }
+
+// ═══ The ABHA card (CRT_ABHA_114) ═════════════════════════════════════════════
+//   GET profile/account/abha-card           the card as an image, to show in the app
+//   GET profile/account/download-abha-card  the card as a file, to keep
+// Both take the person's X-token. The docs do not say which image type comes back, so the content
+// type is passed on as ABDM sends it. A card for an ABHA without KYC cannot be downloaded: ABDM
+// answers with an error and its message is shown.
+export interface RawDeps { raw(path: string, init: { headers: Record<string, string> }): Promise<{ status: number; contentType: string; base64: string; size: number }> }
+export async function getCard(d: RawDeps, a: { xToken: string; download: boolean }):
+  Promise<{ ok: true; contentType: string; base64: string } | Failure> {
+  const r = await d.raw(a.download ? '/abha/api/v3/profile/account/download-abha-card' : '/abha/api/v3/profile/account/abha-card',
+    { headers: { 'X-token': `Bearer ${a.xToken}` } })
+  const isFile = /^(image\/|application\/pdf|application\/octet-stream)/i.test(r.contentType)
+  if (r.status === 200 && r.size > 0 && isFile) return { ok: true, contentType: r.contentType.split(';')[0], base64: r.base64 }
+  // An error comes back as JSON: show ABDM's own message.
+  let msg = 'The ABHA card is not available'
+  try { const j = JSON.parse(atob(r.base64)) as Record<string, unknown>; msg = reason(j, msg) } catch { /* not JSON: keep the generic message */ }
+  return { ok: false, status: r.status === 200 ? 502 : r.status, error: msg }
+}
