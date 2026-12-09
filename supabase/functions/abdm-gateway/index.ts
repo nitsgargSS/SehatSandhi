@@ -114,13 +114,13 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
   switch (body.action) {
     case 'abha-otp': {
       // The terms must have been shown and accepted (CRT_ABHA_102): the screen says which version it showed.
-      if (body.consent !== true || str('consentVersion') !== CONSENT.version) {
+      if (body.consent !== true || body.declarationsOk !== true || str('consentVersion') !== CONSENT.version) {
         return json({ error: 'Please read and accept the terms first.' }, 400)
       }
       const since = new Date(Date.now() - 10 * 60_000).toISOString()
       const { count } = await db.from('abdm_abha_events').select('id', { count: 'exact', head: true }).eq('created_by', uid).eq('kind', 'otp_requested').gte('created_at', since)
       if ((count ?? 0) >= 6) return json({ error: 'Too many OTP requests. Try again in 10 minutes.' }, 429)
-      await log('consent', { consent_code: CONSENT.code, consent_version: CONSENT.version, patient_member_id: memberId })
+      await log('consent', { consent_code: CONSENT.code, consent_version: CONSENT.version, patient_member_id: memberId, detail: 'terms; declarations 1,3,4,5; staff and beneficiary confirmations' })
       const r = await requestAadhaarOtp(deps, str('aadhaar'))
       if (!r.ok) { await log('failed', { detail: `otp_request ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
       await log('otp_requested', { patient_member_id: memberId })
@@ -142,13 +142,13 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
     case 'abha-login-otp': {
       const mode = str('mode') as LoginMode
       // The Aadhaar-based ways send an OTP to the Aadhaar-linked mobile: NHA's terms apply to them.
-      if (usesAadhaar(mode) && (body.consent !== true || str('consentVersion') !== CONSENT.version)) {
+      if (usesAadhaar(mode) && (body.consent !== true || body.declarationsOk !== true || str('consentVersion') !== CONSENT.version)) {
         return json({ error: 'Please read and accept the terms first.' }, 400)
       }
       const since = new Date(Date.now() - 10 * 60_000).toISOString()
       const { count } = await db.from('abdm_abha_events').select('id', { count: 'exact', head: true }).eq('created_by', uid).eq('kind', 'otp_requested').gte('created_at', since)
       if ((count ?? 0) >= 6) return json({ error: 'Too many OTP requests. Try again in 10 minutes.' }, 429)
-      if (usesAadhaar(mode)) await log('consent', { consent_code: CONSENT.code, consent_version: CONSENT.version, patient_member_id: memberId })
+      if (usesAadhaar(mode)) await log('consent', { consent_code: CONSENT.code, consent_version: CONSENT.version, patient_member_id: memberId, detail: 'terms; declarations 1,3,4,5; staff and beneficiary confirmations' })
       const r = await loginRequestOtp(deps, { mode, value: str('value'), domain: config().cmId === 'sbx' ? 'sbx' : 'abdm' })
       if (!r.ok) { await log('failed', { detail: `login_otp ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
       await log('otp_requested', { patient_member_id: memberId, detail: `verify:${mode}` })

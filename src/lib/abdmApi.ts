@@ -54,7 +54,7 @@ export interface AbhaProfile {
   gender: string; dob: string; mobile: string; stateName: string; districtName: string; addresses: string[]
 }
 export const abhaSendOtp = (businessId: string, aadhaar: string, memberId: string, consentVersion: string) =>
-  gateway<{ ok: true; txnId: string; message: string }>({ action: 'abha-otp', businessId, aadhaar, memberId, consent: true, consentVersion })
+  gateway<{ ok: true; txnId: string; message: string }>({ action: 'abha-otp', businessId, aadhaar, memberId, consent: true, declarationsOk: true, consentVersion })
 export const abhaEnrol = (businessId: string, txnId: string, otp: string, mobile: string, memberId: string) =>
   gateway<{ ok: true; txnId: string; isNew: boolean; profile: AbhaProfile }>({ action: 'abha-enrol', businessId, txnId, otp, mobile, memberId })
 export const abhaSuggest = (businessId: string, txnId: string) =>
@@ -68,7 +68,7 @@ export const abhaSave = (businessId: string, txnId: string, memberId: string) =>
 export type VerifyMode = 'abha-number-mobile' | 'abha-number-aadhaar' | 'aadhaar' | 'address-mobile' | 'address-aadhaar'
 export interface FoundAbha { index: number; abhaNumber: string; name: string; gender: string; kycVerified: boolean }
 export const abhaLoginOtp = (businessId: string, mode: VerifyMode, value: string, memberId: string, consentVersion?: string) =>
-  gateway<{ ok: true; txnId: string; message: string }>({ action: 'abha-login-otp', businessId, mode, value, memberId, ...(consentVersion ? { consent: true, consentVersion } : {}) })
+  gateway<{ ok: true; txnId: string; message: string }>({ action: 'abha-login-otp', businessId, mode, value, memberId, ...(consentVersion ? { consent: true, declarationsOk: true, consentVersion } : {}) })
 export const abhaLoginVerify = (businessId: string, mode: VerifyMode, txnId: string, otp: string, memberId: string) =>
   gateway<{ ok: true; txnId: string; profile: AbhaProfile; linkedTo: { memberId: string; name: string } | null }>({ action: 'abha-login-verify', businessId, mode, txnId, otp, memberId })
 export const abhaFind = (businessId: string, mobile: string) =>

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { BIZ } from '../business/shared'
-import { ABHA_CONSENT, ABHA_CONSENT_TEXT } from '../../lib/abhaConsent'
+import { ABHA_CONSENT } from '../../lib/abhaConsent'
 import AbhaCardView from './AbhaCardView'
+import AbhaConsentPanel from './AbhaConsentPanel'
 import { abhaSendOtp, abhaEnrol, abhaSuggest, abhaClaim, abhaSave, type AbhaProfile } from '../../lib/abdmApi'
 
 // 0358: create an ABHA for a patient with their Aadhaar OTP (ABDM M1), step by step:
@@ -91,11 +92,7 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
     <div style={box}>
       {title}
       <div style={{ fontSize: 12.5, color: BIZ.muted }}>Ask the patient to read the terms. The patient must agree before an Aadhaar number is entered.</div>
-      <div style={{ padding: 12, borderRadius: 8, background: '#fff', border: `1px solid ${BIZ.border}`, fontSize: 13, lineHeight: 1.55, color: BIZ.ink, whiteSpace: 'pre-wrap' }}>{ABHA_CONSENT_TEXT}</div>
-      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13.5, color: BIZ.ink }}>
-        <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} style={{ marginTop: 3 }} />
-        <span><b>I agree.</b> The patient has read these terms and agrees to them. (Recorded with who confirmed it, and when.)</span>
-      </label>
+      <AbhaConsentPanel businessId={businessId} beneficiaryName={patientName} onReady={setAgreed} />
       <div style={{ display: 'flex', gap: 8 }}>
         <button disabled={!agreed} style={primary(!agreed)} onClick={() => setStep('aadhaar')}>Continue</button>
         <button style={ghost} onClick={onCancel}>Cancel</button>

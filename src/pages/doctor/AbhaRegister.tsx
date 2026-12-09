@@ -4,6 +4,7 @@ import { abhaMatch, abhaSave, type AbhaMatch, type AbhaProfile } from '../../lib
 import { registerPatient } from '../../lib/patientsApi'
 import AbhaLink from './AbhaLink'
 import AbhaCardView from './AbhaCardView'
+import AbhaCompare from './AbhaCompare'
 
 // 0359: register a patient from their ABHA. ABDM confirms who they are (OTP); then:
 //   1. already registered here with this ABHA → open that record, never a second one;
@@ -86,7 +87,7 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
   if (existing) return (
     <div style={box}>
       {header}
-      <div style={{ fontSize: 13.5, color: BIZ.ink }}>This ABHA profile is already linked to <b>{existing.name}</b> in this clinic. No second record is made.</div>
+      <AbhaCompare memberId={existing.member_id} profile={p} />
       {errBox}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button style={primary(false)} onClick={() => onOpenPatient(existing.member_id)}>Open {existing.name}</button>

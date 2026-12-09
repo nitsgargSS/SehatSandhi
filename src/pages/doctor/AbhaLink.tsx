@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { BIZ } from '../business/shared'
-import { ABHA_CONSENT, ABHA_CONSENT_TEXT } from '../../lib/abhaConsent'
+import { ABHA_CONSENT } from '../../lib/abhaConsent'
 import AbhaCardView from './AbhaCardView'
+import AbhaConsentPanel from './AbhaConsentPanel'
+import AbhaCompare from './AbhaCompare'
 import { formatAbhaNumber, abhaAddrSearch, abhaLoginOtp, abhaLoginVerify, abhaFind, abhaFindOtp, abhaFindVerify, abhaSave, type AbhaProfile, type FoundAbha, type VerifyMode } from '../../lib/abdmApi'
 
 // 0358: link a patient's EXISTING ABHA by proving it with an OTP (ABDM M1 verification):
@@ -132,11 +134,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
     <div style={box}>
       {title}
       <div style={{ fontSize: 12.5, color: BIZ.muted }}>An OTP will go to the mobile linked with the patient's Aadhaar. The patient must read and agree to these terms first.</div>
-      <div style={{ padding: 12, borderRadius: 8, background: '#fff', border: `1px solid ${BIZ.border}`, fontSize: 13, lineHeight: 1.55, color: BIZ.ink, whiteSpace: 'pre-wrap' }}>{ABHA_CONSENT_TEXT}</div>
-      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13.5, color: BIZ.ink }}>
-        <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} style={{ marginTop: 3 }} />
-        <span><b>I agree.</b> The patient has read these terms and agrees to them. (Recorded with who confirmed it, and when.)</span>
-      </label>
+      <AbhaConsentPanel businessId={businessId} beneficiaryName={patientName} onReady={setAgreed} />
       <div style={{ display: 'flex', gap: 8 }}>
         <button disabled={!agreed} style={primary(!agreed)} onClick={() => setStep('input')}>Continue</button>
         <button style={ghost} onClick={() => setStep('way')}>Back</button>
@@ -181,11 +179,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
           })}
         </div>
         {needTerms && (<>
-          <div style={{ padding: 12, borderRadius: 8, background: '#fff', border: `1px solid ${BIZ.border}`, fontSize: 13, lineHeight: 1.55, color: BIZ.ink, whiteSpace: 'pre-wrap' }}>{ABHA_CONSENT_TEXT}</div>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13.5, color: BIZ.ink }}>
-            <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} style={{ marginTop: 3 }} />
-            <span><b>I agree.</b> The patient has read these terms and agrees to them. (Recorded with who confirmed it, and when.)</span>
-          </label>
+          <AbhaConsentPanel businessId={businessId} beneficiaryName={patientName} onReady={setAgreed} />
         </>)}
         {errBox}
         <div style={{ display: 'flex', gap: 8 }}>
@@ -248,7 +242,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
         {(profile.districtName || profile.stateName) && <div><b>Place</b> {[profile.districtName, profile.stateName].filter(Boolean).join(', ')}</div>}
       </div>
       {linkedTo
-        ? <div style={{ fontSize: 13.5, color: '#b3261e', fontWeight: 700 }}>This ABHA profile is already linked to another patient here ({linkedTo.name}). It cannot be linked twice.</div>
+        ? <AbhaCompare memberId={linkedTo.memberId} profile={profile} />
         : <div style={{ fontSize: 13, color: BIZ.muted }}>The name, date of birth and gender above come from ABDM and cannot be edited here.</div>}
       {errBox}
       <div style={{ display: 'flex', gap: 8 }}>
