@@ -26,8 +26,10 @@ const WAYS: { id: Way; label: string; hint: string }[] = [
 ]
 const modeOf = (w: Way): VerifyMode | null => w === 'abha-mobile' ? 'abha-number-mobile' : w === 'abha-aadhaar' ? 'abha-number-aadhaar' : w === 'aadhaar' ? 'aadhaar' : null
 
-export default function AbhaLink({ businessId, memberId, patientName, initialNumber, onDone, onCancel }: {
+export default function AbhaLink({ businessId, memberId, patientName, initialNumber, onDone, onCancel, onVerified }: {
   businessId: string; memberId: string; patientName: string; initialNumber?: string | null; onDone: () => void; onCancel: () => void
+  /** Registration mode: there is no patient yet. Called with what ABDM confirmed, instead of linking it here. */
+  onVerified?: (r: { txnId: string; profile: AbhaProfile; linkedTo: { memberId: string; name: string } | null }) => void
 }) {
   const [step, setStep] = useState<Step>('way')
   const [way, setWay] = useState<Way>(initialNumber ? 'abha-mobile' : 'abha-mobile')
@@ -83,7 +85,9 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
     setBusy(true); setErr('')
     try {
       const r = way === 'find' ? await abhaFindVerify(businessId, txnId, otp, memberId) : await abhaLoginVerify(businessId, modeOf(way)!, txnId, otp, memberId)
-      setTxnId(r.txnId); setProfile(r.profile); setLinkedTo(r.linkedTo); setValue(''); setOtp(''); setStep('profile')
+      setTxnId(r.txnId); setProfile(r.profile); setLinkedTo(r.linkedTo); setValue(''); setOtp('')
+      if (onVerified) { onVerified({ txnId: r.txnId, profile: r.profile, linkedTo: r.linkedTo }); return }
+      setStep('profile')
     } catch (e) { bad(e) } finally { setBusy(false) }
   }
   const link = async () => {
@@ -91,7 +95,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
     try { const r = await abhaSave(businessId, txnId, memberId); setSaved({ number: r.abha_number, address: r.abha_address }); setStep('done') }
     catch (e) { bad(e) } finally { setBusy(false) }
   }
-  const title = <div style={{ fontSize: 14, fontWeight: 800, color: BIZ.ink }}>Verify the ABHA of {patientName} with an OTP</div>
+  const title = <div style={{ fontSize: 14, fontWeight: 800, color: BIZ.ink }}>{patientName ? `Verify the ABHA of ${patientName} with an OTP` : 'Verify the patient\'s ABHA with an OTP'}</div>
   const errBox = err && <div style={{ fontSize: 13, color: '#b3261e' }}>{err}</div>
 
   if (step === 'way') return (

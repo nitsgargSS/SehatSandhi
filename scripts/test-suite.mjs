@@ -2746,6 +2746,45 @@ if (!skip()) {
     await back()
   })
 }
+// 0359 — a returning patient is matched, not registered twice.
+sec('abdm abha')
+if (!skip()) {
+  await inRollback(async () => {
+    const asOwner = async () => {
+      await db.query(`set local role authenticated`)
+      await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.owner, role: 'authenticated', email: emails.owner })])
+    }
+    const back = async () => { await db.query(`select set_config('request.jwt.claims','',true)`); await db.query('reset role') }
+    await db.query(`update businesses set abdm_enabled = true where id = $1`, [BIZ.id])
+    await asOwner()
+    const newId = (await db.query(`select sehat_register_patient(p_business := $1, p_phone := '9000044401', p_full_name := 'Matchtest Person', p_relation := 'self', p_gender := 'male', p_date_of_birth := '1985-04-12'::date) id`, [BIZ.id])).rows[0].id
+    await back()
+    const pm = (await db.query(`select m.id, m.full_name, m.gender, m.date_of_birth::text as dob, p.phone from patient_members m join patients p on p.id = m.patient_id where m.id = $1`, [newId])).rows[0]
+    await db.query(`update patient_members set abha_number = null, abha_address = null, abha_verified_at = null where id = $1`, [pm.id])
+    const dob = pm.dob
+    const call = async (abha, name, gender, d, mobile) => {
+      await asOwner()
+      const r = (await db.query(`select sehat_abdm_match_patient($1, $2, $3, $4, $5::date, $6) r`, [BIZ.id, abha, name, gender, d, mobile])).rows[0].r
+      await back(); return r
+    }
+    let r = await call('91-1111-2222-3333', pm.full_name, pm.gender, dob, '')
+    expectTrue('same name and same date of birth: a candidate (not linked automatically)', r.exact === null && r.candidates.some(c => c.member_id === pm.id && c.same_dob === true), JSON.stringify(r).slice(0, 120))
+    r = await call('91-1111-2222-3333', pm.full_name, pm.gender, null, pm.phone)
+    expectTrue('same name and same mobile: a candidate', r.candidates.some(c => c.member_id === pm.id && c.same_mobile === true), JSON.stringify(r).slice(0, 120))
+    r = await call('91-1111-2222-3333', pm.full_name, pm.gender, '1900-01-01', '0000000000')
+    expectEq('same name only (no mobile, no date of birth match): not a candidate', r.candidates.some(c => c.member_id === pm.id), false)
+    r = await call('91-1111-2222-3333', 'Completely Different Name', pm.gender, dob, pm.phone)
+    expectEq('a different name is not matched on mobile and date of birth alone', r.candidates.some(c => c.member_id === pm.id), false)
+    const other = pm.gender && pm.gender.toLowerCase().startsWith('m') ? 'F' : 'M'
+    r = await call('91-1111-2222-3333', pm.full_name, other, dob, pm.phone)
+    expectEq('a contradicting gender excludes the candidate', r.candidates.some(c => c.member_id === pm.id), false)
+    await db.query(`update patient_members set abha_number = '91-1111-2222-3333', abha_verified_at = now() where id = $1`, [pm.id])
+    r = await call('91-1111-2222-3333', 'Anyone', null, null, '')
+    expectTrue('the ABHA number already on a patient here is an exact match', r.exact && r.exact.member_id === pm.id && r.exact.verified === true, JSON.stringify(r).slice(0, 120))
+    r = await call('91-1111-2222-3333', pm.full_name, pm.gender, dob, pm.phone)
+    expectEq('a patient who already has an ABHA is not offered as a candidate', r.candidates.some(c => c.member_id === pm.id), false)
+  })
+}
 sec('integrity')
 const orphanStays = (await raw(`select count(*)::int n from admission_bed_stays s
   left join admissions a on a.id=s.admission_id where a.id is null`))[0].n

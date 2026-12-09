@@ -18,6 +18,7 @@
 //       { action: 'abha-find', businessId, mobile }                  every ABHA on a mobile, masked
 //       { action: 'abha-find-otp', businessId, txnId, index }        OTP for the chosen one
 //       { action: 'abha-find-verify', businessId, txnId, otp, memberId }
+//       { action: 'abha-match', businessId, txnId, mobile? }   is this person already a patient here? (CRT_ABHA_116)
 //       then abha-save links it, as above.
 //
 // Deploy with --no-verify-jwt: ABDM's callbacks carry no Supabase token. Every
@@ -179,6 +180,18 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
         if (bp) { linkedTo = { memberId: h.id, name: h.full_name }; break }
       }
       return json({ ok: true, txnId: str('txnId'), profile: p.profile, linkedTo })
+    }
+    case 'abha-match': {
+      const f = await flow()
+      if (!f) return json({ error: 'This ABHA session has ended. Start again.' }, 409)
+      const pr = (f.profile ?? {}) as { abhaNumber?: string; name?: string; gender?: string; dob?: string }
+      const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(pr.dob ?? '')
+      const dob = m ? `${m[3]}-${m[2]}-${m[1]}` : null
+      const { data, error } = await who.asCaller.rpc('sehat_abdm_match_patient', {
+        p_business: businessId, p_abha: pr.abhaNumber ?? f.abha_number, p_name: pr.name ?? '', p_gender: pr.gender ?? null, p_dob: dob, p_mobile: str('mobile') || null,
+      })
+      if (error) return json({ error: error.message }, 409)
+      return json({ ok: true, ...(data as Record<string, unknown>) })
     }
     case 'abha-suggest': {
       if (!(await flow())) return json({ error: 'This ABHA session has ended. Start again.' }, 409)

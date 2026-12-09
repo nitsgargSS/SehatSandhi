@@ -77,3 +77,11 @@ export const abhaFindOtp = (businessId: string, txnId: string, index: number, me
   gateway<{ ok: true; txnId: string; message: string }>({ action: 'abha-find-otp', businessId, txnId, index, memberId })
 export const abhaFindVerify = (businessId: string, txnId: string, otp: string, memberId: string) =>
   gateway<{ ok: true; txnId: string; profile: AbhaProfile; linkedTo: { memberId: string; name: string } | null }>({ action: 'abha-find-verify', businessId, txnId, otp, memberId })
+
+// ── Returning patient (CRT_ABHA_116) ──
+export interface AbhaMatch {
+  exact: { member_id: string; name: string; verified: boolean } | null
+  candidates: { member_id: string; name: string; phone: string | null; age_years: number | null; gender: string | null; same_mobile: boolean; same_dob: boolean }[]
+}
+export const abhaMatch = (businessId: string, txnId: string, mobile: string) =>
+  gateway<{ ok: true } & AbhaMatch>({ action: 'abha-match', businessId, txnId, mobile })

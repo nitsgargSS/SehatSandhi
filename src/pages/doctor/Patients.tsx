@@ -50,6 +50,8 @@ import {
   clinicalSearch, getSurgeries, recordSurgery, cancelSurgery, SOURCES, ANAESTHESIA, markPlannedDone, type PlannedSurgery,
   ClinicalHit, RecordSource, OtType, Surgery, NewSurgery,
 } from '../../lib/surgeryApi'
+import AbhaRegister from './AbhaRegister'
+import { abdmEnabled } from '../../lib/abdmApi'
 import { getLabSettings, getTests, getPackages, getOrders, createOrder, getUploads, STATUS_LABEL, LabTest, LabPackage, LabOrder, UploadedReport } from '../../lib/labApi'
 import { TestPicker } from './LabPanel'
 import { moneyExact, shortDate } from '../../lib/format'
@@ -148,6 +150,10 @@ export default function Patients({ businessId, practitionerId, doctorId, openMem
   // 0277: a pathology lab registers patients without OPD.
   const [opdOn, setOpdOn] = useState(true)
   const [isLab, setIsLab] = useState(false)
+  // 0359: register a patient from their ABHA, for a clinic ABDM is switched on for.
+  const [abdmOn, setAbdmOn] = useState(false)
+  const [abhaRegister, setAbhaRegister] = useState(false)
+  useEffect(() => { abdmEnabled(businessId).then(setAbdmOn).catch(() => setAbdmOn(false)) }, [businessId])
   useEffect(() => {
     Promise.all([getModuleAccess(businessId), supabase.from('businesses').select('vertical').eq('id', businessId).maybeSingle()])
       .then(([m, b]) => { setIsLab(b.data?.vertical === 'lab'); setOpdOn(b.data?.vertical !== 'lab' || m.opd) })
@@ -304,6 +310,12 @@ export default function Patients({ businessId, practitionerId, doctorId, openMem
               New patient
             </button>
           )}
+          {mode === 'name' && abdmOn && (
+            <button type="button" style={{ ...btn(false), fontSize: 12.5, flex: '0 0 auto' }}
+              onClick={() => { setAbhaRegister(true); setRegistering(false); setSelected(null) }}>
+              Register with ABHA
+            </button>
+          )}
         </form>
         )}
         {mode === 'date' && (
@@ -348,6 +360,11 @@ export default function Patients({ businessId, practitionerId, doctorId, openMem
           </div>
         )}
       </div>
+
+      {abhaRegister && (
+        <AbhaRegister businessId={businessId} onCancel={() => setAbhaRegister(false)}
+          onOpenPatient={id => { setAbhaRegister(false); setFocusVisit(null); setSelected(id) }} />
+      )}
 
       {registering && (
         <RegisterPatient
