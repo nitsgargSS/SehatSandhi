@@ -1982,7 +1982,7 @@ export default function DoctorDashboard() {
         )}
 
         {/* ══════════ PATIENTS — the clinic's own records ══════════ */}
-        {tab === 'patients' && emr && (access.opd || access.ipd) && doctor && (
+        {tab === 'patients' && emr && (access.opd || access.ipd || myVertical === 'lab') && doctor && (
           <Patients businessId={doctor.id} practitionerId={myPractitionerId} doctorId={myDoctorId} openMemberId={openMember} openVisitId={openVisit} openPane={openPane} />
         )}
 
