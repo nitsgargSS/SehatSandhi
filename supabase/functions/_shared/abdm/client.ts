@@ -1,0 +1,92 @@
+// The ABDM gateway client (M1): session token, the headers every call carries,
+// and one place that talks to ABDM so nothing else handles the credentials.
+//
+// Env (sandbox project only until NHA issues production credentials):
+//   ABDM_CLIENT_ID, ABDM_CLIENT_SECRET   issued on the sandbox portal
+//   ABDM_GATEWAY_URL                     https://dev.abdm.gov.in   (sandbox)
+//   ABDM_ABHA_URL                        optional, default https://abhasbx.abdm.gov.in
+//   ABDM_CM_ID                           optional, default "sbx"
+//
+// Rules: the access token never leaves this module except as an Authorization
+// header to ABDM; nothing here logs a token, a secret, a body or an identifier.
+
+import { importAbdmPublicKey } from './crypto.ts'
+
+const trim = (s: string) => s.replace(/\/+$/, '')
+const env = (k: string) => Deno.env.get(k) ?? ''
+
+export const config = () => ({
+  clientId: env('ABDM_CLIENT_ID'),
+  clientSecret: env('ABDM_CLIENT_SECRET'),
+  // The portal shows ".../gateway"; the v3 docs put the session API at /api/hiecm/gateway/v3/sessions.
+  gateway: trim(env('ABDM_GATEWAY_URL') || 'https://dev.abdm.gov.in').replace(/\/gateway$/, ''),
+  abha: trim(env('ABDM_ABHA_URL') || 'https://abhasbx.abdm.gov.in'),
+  cmId: env('ABDM_CM_ID') || 'sbx',
+})
+export const isConfigured = () => !!(config().clientId && config().clientSecret)
+
+/** ABDM wants REQUEST-ID (uuid) and TIMESTAMP (ISO 8601 UTC) on every call. */
+export const baseHeaders = (): Record<string, string> => ({
+  'Content-Type': 'application/json',
+  'REQUEST-ID': crypto.randomUUID(),
+  'TIMESTAMP': new Date().toISOString(),
+})
+
+interface Token { value: string; expiresAt: number }
+let cached: Token | null = null
+
+/** A gateway access token, cached until shortly before it expires. Never returned to callers outside this module. */
+async function token(force = false): Promise<string> {
+  if (!force && cached && cached.expiresAt > Date.now() + 60_000) return cached.value
+  const c = config()
+  if (!c.clientId || !c.clientSecret) throw new Error('ABDM credentials are not set on this project.')
+  const res = await fetch(`${c.gateway}/api/hiecm/gateway/v3/sessions`, {
+    method: 'POST',
+    headers: { ...baseHeaders(), 'X-CM-ID': c.cmId },
+    body: JSON.stringify({ clientId: c.clientId, clientSecret: c.clientSecret, grantType: 'client_credentials' }),
+  })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok || !body?.accessToken) {
+    throw new Error(`ABDM session refused (HTTP ${res.status}${body?.message ? `: ${String(body.message).slice(0, 120)}` : ''}).`)
+  }
+  const secs = Number(body.expiresIn) > 0 ? Number(body.expiresIn) : 600
+  cached = { value: String(body.accessToken), expiresAt: Date.now() + secs * 1000 }
+  return cached.value
+}
+
+/** Is the session API reachable and are the credentials accepted? Says nothing about the token itself. */
+export async function checkSession(): Promise<{ ok: boolean; expiresInSeconds?: number; error?: string }> {
+  try {
+    await token(true)
+    return { ok: true, expiresInSeconds: Math.max(0, Math.round(((cached?.expiresAt ?? 0) - Date.now()) / 1000)) }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+}
+
+/** A call to the ABHA service (enrolment, login, profile). Retries once with a fresh token on 401. */
+export async function abhaCall(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) {
+  const c = config()
+  const go = async (force: boolean) => {
+    const res = await fetch(`${c.abha}${path}`, {
+      method: init.method ?? 'POST',
+      headers: { ...baseHeaders(), ...(init.headers ?? {}), Authorization: `Bearer ${await token(force)}` },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    })
+    return { status: res.status, body: await res.json().catch(() => ({})) as Record<string, unknown> }
+  }
+  const first = await go(false)
+  return first.status === 401 ? await go(true) : first
+}
+
+let certCache: { key: CryptoKey; at: number } | null = null
+/** ABDM's public key for encrypting Aadhaar, mobile and OTP values. Cached for an hour. */
+export async function abdmPublicKey(): Promise<CryptoKey> {
+  if (certCache && Date.now() - certCache.at < 3_600_000) return certCache.key
+  const r = await abhaCall('/abha/api/v3/profile/public/certificate', { method: 'GET' })
+  const pk = r.body?.publicKey
+  if (r.status !== 200 || typeof pk !== 'string') throw new Error(`ABDM public key not available (HTTP ${r.status}).`)
+  const key = await importAbdmPublicKey(pk)
+  certCache = { key, at: Date.now() }
+  return key
+}
