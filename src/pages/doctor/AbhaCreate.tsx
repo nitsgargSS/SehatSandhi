@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BIZ } from '../business/shared'
 import { ABHA_CONSENT } from '../../lib/abhaConsent'
 import AbhaCardView from './AbhaCardView'
+import AbhaCommMobile from './AbhaCommMobile'
 import AbhaConsentPanel from './AbhaConsentPanel'
 import { abhaSendOtp, abhaEnrol, abhaSuggest, abhaClaim, abhaSave, type AbhaProfile } from '../../lib/abdmApi'
 
@@ -78,6 +79,7 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
     try { setSuggestions((await abhaSuggest(businessId, txnId)).addresses); setStep('address') } catch (e) { fail(e) } finally { setBusy(false) }
   }
   const [taken, setTaken] = useState(false)
+  const [mobileReady, setMobileReady] = useState(true)
   const claim = async (name: string) => {
     setBusy(true); setErr(''); setTaken(false)
     try { const r = await abhaClaim(businessId, txnId, name, memberId); setClaimed(r.address); await link() }
@@ -164,9 +166,10 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
         <div><b>Date of birth</b> {profile.dob} · <b>Gender</b> {profile.gender}</div>
         {profile.addresses.length > 0 && <div><b>ABHA address</b> {profile.addresses.join(', ')}</div>}
       </div>
+      <AbhaCommMobile businessId={businessId} txnId={txnId} memberId={memberId} typedMobile={mobile} profileMobile={profile.mobile} onReady={setMobileReady} />
       {errBox}
       <div style={{ display: 'flex', gap: 8 }}>
-        <button disabled={busy} style={primary(busy)} onClick={toAddress}>{busy ? 'Working…' : !isNew && profile.addresses.length ? 'Link to patient' : 'Choose ABHA address'}</button>
+        <button disabled={busy || !mobileReady} style={primary(busy || !mobileReady)} onClick={toAddress}>{busy ? 'Working…' : !isNew && profile.addresses.length ? 'Link to patient' : 'Choose ABHA address'}</button>
         <button style={ghost} onClick={onCancel}>Cancel</button>
       </div>
     </div>

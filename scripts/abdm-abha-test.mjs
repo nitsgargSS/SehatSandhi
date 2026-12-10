@@ -1,6 +1,6 @@
 // Tests the ABHA creation steps against a FAKE ABDM (no network, no real Aadhaar number).
 //   node scripts/abdm-abha-test.mjs
-import { isAadhaar, isOtp, isMobile, isAddressName, formatAbhaNumber, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress, getCard, searchAddress, updateMobileSendOtp, updateMobileVerify, normaliseAddress, verifyPath, isAddressMode, loginRequestOtp, loginVerify, verifyScope, findAbhaByMobile, findAbhaSendOtp, getProfile, isAbhaNumber, usesAadhaar } from '../supabase/functions/_shared/abdm/abha.ts'
+import { isAadhaar, isOtp, isMobile, isAddressName, formatAbhaNumber, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress, getCard, searchAddress, updateMobileSendOtp, updateMobileVerify, createMobileSendOtp, createMobileVerify, normaliseAddress, verifyPath, isAddressMode, loginRequestOtp, loginVerify, verifyScope, findAbhaByMobile, findAbhaSendOtp, getProfile, isAbhaNumber, usesAadhaar } from '../supabase/functions/_shared/abdm/abha.ts'
 let bad = 0
 const ok = (name, cond) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}`); if (!cond) bad++ }
 const SEEN = []   // every outgoing request, to prove nothing sensitive goes out in the clear
@@ -147,5 +147,16 @@ um = await updateMobileVerify(mk(() => ({ status: 200, body: { message: 'ok' } }
 ok('update mobile: verify posts to its own endpoint', um.ok && SEEN[0].path === '/abha/api/v3/profile/account/verify' && SEEN[0].init.body.authData.otp.txnId === 'TM')
 um = await updateMobileVerify(mk(() => ({ status: 400, body: { error: { code: 'ABDM-1039', message: 'Invalid OTP' } } })), { xToken: 'XT', txnId: 'TM', otp: '000000' })
 ok('update mobile: a refused OTP is never shown as done, with ABDM\'s message', !um.ok && um.error === 'Invalid OTP')
+
+// ── communication mobile of a new ABHA (CRT_ABHA_109) ──
+SEEN.length = 0
+let cm = await createMobileSendOtp(mk(() => ({ status: 200, body: { txnId: 'TC', message: 'OTP sent to ******3210' } })), { txnId: 'T0', mobile: '9876543210' })
+ok('communication mobile: OTP via enrollment/request/otp with mobile-verify scope, mobile encrypted', cm.ok && SEEN[0].path === '/abha/api/v3/enrollment/request/otp' && SEEN[0].init.body.scope.join() === 'abha-enrol,mobile-verify' && SEEN[0].init.body.loginHint === 'mobile' && String(SEEN[0].init.body.loginId).startsWith('ENC(') && !JSON.stringify(SEEN[0].init.body).includes('9876543210'))
+ok('communication mobile: a bad number makes no call', !(await createMobileSendOtp(mk(() => { throw new Error('called') }), { txnId: 'T0', mobile: '123' })).ok)
+SEEN.length = 0
+cm = await createMobileVerify(mk(() => ({ status: 200, body: { authResult: 'success' } })), { txnId: 'TC', otp: '123456' })
+ok('communication mobile: verify goes to enrollment/auth/byAbdm', cm.ok && SEEN[0].path === '/abha/api/v3/enrollment/auth/byAbdm' && SEEN[0].init.body.authData.otp.txnId === 'TC')
+cm = await createMobileVerify(mk(() => ({ status: 400, body: { error: { code: 'ABDM-1039', message: 'Invalid OTP' } } })), { txnId: 'TC', otp: '000000' })
+ok('communication mobile: a wrong OTP shows ABDM\'s message and does not pass', !cm.ok && cm.error === 'Invalid OTP')
 console.log(bad ? `\n${bad} FAILED` : '\nAll good.')
 process.exit(bad ? 1 : 0)

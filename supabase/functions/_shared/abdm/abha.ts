@@ -302,3 +302,28 @@ export async function updateMobileVerify(d: Deps, a: { xToken: string; txnId: st
   if (r.status === 200 && !failed) return { ok: true }
   return fail(r.status, r.body, 'Invalid OTP. Please enter a valid OTP.')
 }
+
+// ═══ Verify the COMMUNICATION mobile after creation (NHA CRT_ABHA_108 / 109) ═══════════════════
+// If the mobile typed for ABHA messages is not the Aadhaar-linked one, it must be proved by an OTP:
+//   POST enrollment/request/otp   scope [abha-enrol, mobile-verify], loginHint mobile, loginId (encrypted), otpSystem abdm
+//   POST enrollment/auth/byAbdm   scope [abha-enrol, mobile-verify], authData.otp {txnId, otpValue (encrypted)}
+export async function createMobileSendOtp(d: Deps, a: { txnId: string; mobile: string }): Promise<{ ok: true; txnId: string; message: string } | Failure> {
+  if (!isMobile(a.mobile)) return { ok: false, status: 400, error: 'Mobile number is not valid' }
+  const r = await d.call('/abha/api/v3/enrollment/request/otp', {
+    method: 'POST',
+    body: { txnId: a.txnId, scope: ['abha-enrol', 'mobile-verify'], loginHint: 'mobile', loginId: await d.encrypt(a.mobile), otpSystem: 'abdm' },
+  })
+  if (r.status === 200 && typeof r.body.txnId === 'string') return { ok: true, txnId: r.body.txnId, message: typeof r.body.message === 'string' ? r.body.message : 'OTP sent' }
+  return fail(r.status, r.body, 'The OTP could not be sent')
+}
+export async function createMobileVerify(d: Deps, a: { txnId: string; otp: string }): Promise<{ ok: true } | Failure> {
+  if (!a.txnId) return { ok: false, status: 400, error: 'Start again: the OTP request is missing.' }
+  if (!isOtp(a.otp)) return { ok: false, status: 400, error: 'Enter the 6-digit OTP' }
+  const r = await d.call('/abha/api/v3/enrollment/auth/byAbdm', {
+    method: 'POST',
+    body: { scope: ['abha-enrol', 'mobile-verify'], authData: { authMethods: ['otp'], otp: { txnId: a.txnId, otpValue: await d.encrypt(a.otp) } } },
+  })
+  const failed = typeof r.body.authResult === 'string' && r.body.authResult.toLowerCase() !== 'success'
+  if (r.status === 200 && !failed) return { ok: true }
+  return fail(r.status, r.body, 'Invalid OTP. Please enter a valid OTP.')
+}

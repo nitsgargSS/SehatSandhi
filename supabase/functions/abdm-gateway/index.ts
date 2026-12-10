@@ -15,6 +15,7 @@
 //       Verifying an EXISTING ABHA (mode: 'abha-number-mobile' | 'abha-number-aadhaar' | 'aadhaar'):
 //       { action: 'abha-login-otp', businessId, mode, value, consent?, consentVersion? }
 //       { action: 'abha-login-verify', businessId, mode, txnId, otp, memberId }  → profile (+ who it is already linked to here)
+//       { action: 'abha-cmobile-otp' | 'abha-cmobile-verify', businessId, txnId, mobile? | otp, mobileTxnId? }   verify the communication mobile (CRT_ABHA_109)
 //       { action: 'abha-addr-search', businessId, value }   which ways in an ABHA address offers; modes address-mobile / address-aadhaar use abha-login-otp/verify
 //       { action: 'abha-find', businessId, mobile }                  every ABHA on a mobile, masked
 //       { action: 'abha-find-otp', businessId, txnId, index }        OTP for the chosen one
@@ -38,7 +39,7 @@ import { parseShare, buildOnShare, verifyJwt, type Jwk } from '../_shared/abdm/s
 import { encryptForAbdm } from '../_shared/abdm/crypto.ts'
 import {
   CONSENT, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress,
-  loginRequestOtp, loginVerify, verifyScope, FIND_VERIFY_SCOPE, findAbhaByMobile, findAbhaSendOtp, getProfile, usesAadhaar, getCard, updateMobileSendOtp, updateMobileVerify, searchAddress, isAddressMode, verifyPath, type LoginMode, type Deps,
+  loginRequestOtp, loginVerify, verifyScope, FIND_VERIFY_SCOPE, findAbhaByMobile, findAbhaSendOtp, getProfile, usesAadhaar, getCard, createMobileSendOtp, createMobileVerify, updateMobileSendOtp, updateMobileVerify, searchAddress, isAddressMode, verifyPath, type LoginMode, type Deps,
 } from '../_shared/abdm/abha.ts'
 
 Deno.serve(async (req) => {
@@ -233,6 +234,23 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
       if (error) return json({ error: error.message }, 409)
       await log('linked', { patient_member_id: memberId, detail: 'scan and share' })
       return json({ ok: true, ...(data as Record<string, unknown>) })
+    }
+    case 'abha-cmobile-otp':
+    case 'abha-cmobile-verify': {
+      // The communication mobile of a NEW ABHA, proved by OTP when it is not the Aadhaar-linked one (CRT_ABHA_109).
+      if (!(await flow())) return json({ error: 'This ABHA session has ended. Start again.' }, 409)
+      if (body.action === 'abha-cmobile-otp') {
+        const since = new Date(Date.now() - 10 * 60_000).toISOString()
+        const { count } = await db.from('abdm_abha_events').select('id', { count: 'exact', head: true }).eq('created_by', uid).eq('kind', 'otp_requested').gte('created_at', since)
+        if ((count ?? 0) >= 6) return json({ error: 'Too many OTP requests. Try again in 10 minutes.' }, 429)
+        const r = await createMobileSendOtp(deps, { txnId: str('txnId'), mobile: str('mobile') })
+        if (!r.ok) { await log('failed', { detail: `cmobile_otp ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
+        await log('otp_requested', { patient_member_id: memberId, detail: 'communication mobile' })
+        return json({ ok: true, txnId: r.txnId, message: r.message })
+      }
+      const v = await createMobileVerify(deps, { txnId: str('mobileTxnId') || str('txnId'), otp: str('otp') })
+      if (!v.ok) { await log('failed', { detail: `cmobile_verify ${v.status}` }); return json({ error: v.error }, v.status >= 400 && v.status < 600 ? v.status : 502) }
+      return json({ ok: true })
     }
     case 'abha-suggest': {
       if (!(await flow())) return json({ error: 'This ABHA session has ended. Start again.' }, 409)

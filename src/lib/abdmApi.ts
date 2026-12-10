@@ -108,3 +108,9 @@ export const abhaMobileOtp = (businessId: string, txnId: string, mobile: string)
   gateway<{ ok: true; mobileTxnId: string; message: string }>({ action: 'abha-mobile-otp', businessId, txnId, mobile })
 export const abhaMobileVerify = (businessId: string, txnId: string, mobileTxnId: string, otp: string) =>
   gateway<{ ok: true }>({ action: 'abha-mobile-verify', businessId, txnId, mobileTxnId, otp })
+
+// ── Communication mobile of a new ABHA (CRT_ABHA_109) ──
+export const abhaCMobileOtp = (businessId: string, txnId: string, mobile: string, memberId: string) =>
+  gateway<{ ok: true; txnId: string; message: string }>({ action: 'abha-cmobile-otp', businessId, txnId, mobile, memberId })
+export const abhaCMobileVerify = (businessId: string, txnId: string, mobileTxnId: string, otp: string, memberId: string) =>
+  gateway<{ ok: true }>({ action: 'abha-cmobile-verify', businessId, txnId, mobileTxnId, otp, memberId })
