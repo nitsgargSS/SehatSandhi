@@ -31,7 +31,7 @@ const PER_HOUR = 5
 
 const enabled = () =>
   Deno.env.get('PHONE_VERIFY_ENABLED') === 'true'
-  && ((!!Deno.env.get('AISENSY_API_KEY') && !!Deno.env.get('AISENSY_LOGIN_CAMPAIGN')) || metaConfigured())
+  && metaConfigured()
 
 /** Ten digits, 6–9 first — sehat_norm_phone's shape. */
 function tenDigits(raw: string): string | null {

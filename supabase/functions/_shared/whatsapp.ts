@@ -4,37 +4,28 @@
 // appointment) goes through sendTemplate, so the provider is a matter of which
 // secrets are set and not of which file was edited.
 //
-// Two providers:
-//   AiSensy — AISENSY_API_KEY, and a campaign name per message in its own
-//             secret (AISENSY_INVOICE_CAMPAIGN, …).
-//   Meta    — the Cloud API called directly: META_PHONE_NUMBER_ID and
-//             META_ACCESS_TOKEN, and a template name per message in the secret
-//             of the same name with META_ for AISENSY_ and _TEMPLATE for
-//             _CAMPAIGN (META_INVOICE_TEMPLATE, …). The value is the template
-//             name, or name:language ("bill_link:hi"); the language otherwise
-//             is META_TEMPLATE_LANG, else "en".
-//
-// WA_PROVIDER ("meta" | "aisensy") says which is tried first; unset, AiSensy
-// leads when its key is present. The other is tried when the first is not set
-// up for this message or refuses it — both are WhatsApp, on the patient's side
-// nothing differs.
+// The provider is Meta: the Cloud API called directly. META_PHONE_NUMBER_ID and META_ACCESS_TOKEN
+// are secrets, and each message's template name is in a secret named META_<NAME>_TEMPLATE. The value is
+// the template name, or name:language ("bill_link:hi"); the language otherwise is META_TEMPLATE_LANG,
+// else "en". (The campaignEnv names below still start AISENSY_: they are only the keys the callers
+// use to say WHICH message this is; AiSensy itself is gone and nothing here calls it.)
 
 const GRAPH = 'https://graph.facebook.com/v25.0'
 
-export type WaProvider = 'meta' | 'aisensy'
+export type WaProvider = 'meta'
 
 export interface TemplateSend {
-  /** Secret holding the AiSensy campaign name. Several: the first one set wins. */
+  /** Names which message this is (legacy AISENSY_*_CAMPAIGN keys map to Meta templates). Several: the first known wins. */
   campaignEnv: string | string[]
   /** Digits only, with country code. */
   to: string
-  /** AiSensy files the contact under this name. */
+  /** Shown as the contact's name. */
   userName: string
   /** The template's variables, in the approved template's order. */
   params: string[]
   /** A login code: Meta wants it in the copy-code button as well as the body. */
   otp?: boolean
-  /** AiSensy's free-text source tag. */
+  /** Free-text source tag. */
   source?: string
   /**
    * Sent from the number kept for businesses, META_CLINIC_PHONE_NUMBER_ID,
@@ -132,31 +123,7 @@ function metaTemplate(t: TemplateSend): { name: string; lang: string } | null {
  */
 export function canSendTemplate(t: Pick<TemplateSend, 'campaignEnv' | 'otp' | 'sender'>): boolean {
   if (t.sender) return !!metaTemplate({ ...t, to: '', userName: '', params: [] })
-  const aisensy = !!Deno.env.get('AISENSY_API_KEY') && !!firstSet(envs(t.campaignEnv))
-  return aisensy || (metaConfigured() && !!metaTemplate({ ...t, to: '', userName: '', params: [] }))
-}
-
-async function viaAisensy(t: TemplateSend): Promise<SendOutcome | null> {
-  const apiKey = Deno.env.get('AISENSY_API_KEY')
-  const campaignName = firstSet(envs(t.campaignEnv))
-  if (!apiKey || !campaignName) return null
-  try {
-    const res = await fetch('https://backend.aisensy.com/campaign/t1/api/v2', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        apiKey, campaignName, destination: t.to, userName: t.userName,
-        ...(t.source ? { source: t.source } : {}),
-        templateParams: t.params,
-      }),
-    })
-    if (res.ok) return { ok: true, provider: 'aisensy' }
-    // The body carries the reason — a wrong campaign name, an unapproved
-    // template, an exhausted wallet.
-    return { ok: false, provider: 'aisensy', error: `whatsapp ${res.status}: ${(await res.text().catch(() => '')).slice(0, 150)}` }
-  } catch (e) {
-    return { ok: false, provider: 'aisensy', error: `whatsapp: ${String((e as Error).message ?? e)}` }
-  }
+  return metaConfigured() && !!metaTemplate({ ...t, to: '', userName: '', params: [] })
 }
 
 async function viaMeta(t: TemplateSend): Promise<SendOutcome | null> {
@@ -223,16 +190,7 @@ export async function graphSend(
 export async function sendTemplate(t: TemplateSend): Promise<SendOutcome> {
   // A clinic's own number is on Meta and nowhere else.
   if (t.sender) return await viaMeta(t) ?? { ok: false, provider: null, error: `${envs(t.campaignEnv).join(' / ')} is not set` }
-  const want = (Deno.env.get('WA_PROVIDER') ?? '').toLowerCase()
-  const metaFirst = want === 'meta' || (want !== 'aisensy' && !Deno.env.get('AISENSY_API_KEY'))
-  const order = metaFirst ? [viaMeta, viaAisensy] : [viaAisensy, viaMeta]
-
-  let last: SendOutcome | null = null
-  for (const send of order) {
-    const r = await send(t)
-    if (!r) continue
-    if (r.ok || r.unreachable) return r
-    last = r
-  }
-  return last ?? { ok: false, provider: null, error: `${envs(t.campaignEnv).join(' / ')} is not set` }
+  const r = await viaMeta(t)
+  if (r) return r
+  return { ok: false, provider: null, error: `${envs(t.campaignEnv).join(' / ')} is not set` }
 }

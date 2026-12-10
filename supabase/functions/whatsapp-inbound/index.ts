@@ -2,15 +2,13 @@
 // saved as a contact (0186), booking or not, and — when it arrives from Meta
 // on a number the bot runs on — answered (0216).
 //
-// Meta's Cloud API (the app's WhatsApp → Configuration page) or AiSensy
-// (Manage → Webhooks) POSTs each event here. For a message FROM a
+// Meta's Cloud API (the app's WhatsApp → Configuration page) POSTs each event here. For a message FROM a
 // person we take the number, their WhatsApp name, the text and the message id,
 // and call sehat_wa_handle_inbound (0005): patients + wa_contacts upserted,
 // opt-outs respected, consent only through a consenting entry point. Messages
 // sent BY the bot or an agent, and delivery/read receipts, are ignored.
 //
-// The payload shape is read defensively — AiSensy's own fields or Meta's Cloud
-// API shape (entry → changes → value → messages / contacts) — and every request
+// The payload is Meta's Cloud API shape (entry → changes → value → messages / contacts) — and every request
 // is logged to wa_inbound_log for 7 days, so the first real message shows
 // exactly what arrives.
 //
@@ -34,9 +32,8 @@
 // and every delivery receipt Meta posts here — for any message from our
 // numbers — records what Meta charged it as (`statuses[].pricing`).
 //
-// Auth: ?key=<WA_INBOUND_SECRET> in the URL (AiSensy cannot add headers), and
-// for Meta also its X-Hub-Signature-256 over the body, checked against
-// META_APP_SECRET when that is set. Meta's one-time GET handshake is answered
+// Auth: ?key=<WA_INBOUND_SECRET> in the URL AND Meta's X-Hub-Signature-256 over the body, checked
+// against META_APP_SECRET. A request without a valid signature is refused. Meta's one-time GET handshake is answered
 // when hub.verify_token is WA_INBOUND_SECRET.
 // Deploy with --no-verify-jwt.
 //
@@ -112,17 +109,8 @@ function extract(p: Any): Extracted {
         : m.type === 'document' && m.document?.id ? { id: String(m.document.id), mime: String(m.document.mime_type ?? '') } : null,
     }
   }
-  // AiSensy / generic: skip what the business sent, and receipts.
-  const topic = String(p?.topic ?? p?.event ?? p?.type ?? '').toLowerCase()
-  const sender = String(find(p, ['sender', 'senderType', 'direction', 'from_type', 'source'], x => typeof x === 'string') ?? '').toLowerCase()
-  const outbound = /(status|delivered|read|sent|agent|bot|business|outbound)/.test(topic) && !/user|customer|incoming|inbound/.test(topic)
-    || /^(agent|bot|business|outbound|system)$/.test(sender)
-  const phone = asPhone(find(p, PHONE_KEYS, x => !!asPhone(x)))
-  const name = find(p, NAME_KEYS, x => typeof x === 'string' && x.trim().length > 0 && !asPhone(x)) as string | undefined
-  const rawText = find(p, TEXT_KEYS, x => typeof x === 'string' || (typeof x === 'object' && x !== null && typeof (x as Any).text === 'string'))
-  const text = typeof rawText === 'string' ? rawText : (rawText as Any)?.text ?? null
-  const id = find(p, ID_KEYS, x => typeof x === 'string' && x.length > 6) as string | undefined
-  return { phone, name: name ?? null, text, id: id ?? null, outbound }
+  // Anything that is not Meta's Cloud API shape is ignored (AiSensy, the old sender, is gone).
+  return { phone: null, name: null, text: null, id: null, outbound: true }
 }
 
 /** The opt-in button: "✅ Yes, send me health tips" / "✅ हाँ, हेल्थ टिप्स भेजें" (and close variants). */
@@ -297,7 +285,6 @@ Deno.serve(async (req) => {
       if (!secret || url.searchParams.get('hub.verify_token') !== secret) return new Response('forbidden', { status: 403 })
       return new Response(url.searchParams.get('hub.challenge') ?? '', { status: 200 })
     }
-    // AiSensy checks the URL with a GET when it is saved.
     return json({ ok: true })
   }
   if (!secret || !timingSafeEqual(url.searchParams.get('key') ?? '', secret)) return json({ error: 'unauthorised' }, 401)
@@ -313,9 +300,9 @@ Deno.serve(async (req) => {
   if (signature && appSecret) {
     signed = timingSafeEqual(signature, `sha256=${await hmacHex(appSecret, raw)}`)
     if (!signed) return json({ error: 'bad signature' }, 401)
-  } else if (appSecret && Deno.env.get('WA_ALLOW_UNSIGNED') !== 'true') {
+  } else {
     // SECURITY (audit F-05): the shared key alone (which each clinic's own Meta account can read back)
-    // must not be enough. Set WA_ALLOW_UNSIGNED=true only while a sender that cannot sign (AiSensy) is live.
+    // is not enough. No valid Meta signature, no processing.
     return json({ error: 'signature required' }, 401)
   }
 
