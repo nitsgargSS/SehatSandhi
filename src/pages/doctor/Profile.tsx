@@ -9,6 +9,7 @@ import SiteHeader, { HeaderLink, HeaderCta, shopIcon, PageShell } from '../../co
 import SiteFooter from '../../components/SiteFooter'
 import { Spinner } from '../../components/Loading'
 import { listSubSpecialities, subNames, type SubSpeciality } from '../../lib/specialitiesApi'
+import { jsonLd } from '../../lib/safeWeb'
 
 /** A place this doctor practises, and what they charge there. */
 interface Post {
@@ -199,7 +200,7 @@ export default function DoctorProfile() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(schema) }} />
 
       {/* A patient usually lands here straight from a WhatsApp link, so this is
           the page that has to look like us. */}

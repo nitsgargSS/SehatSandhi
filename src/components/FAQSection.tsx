@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
+import { jsonLd } from '../lib/safeWeb'
 
 export interface FAQItem {
   question: string
@@ -69,7 +70,7 @@ export default function FAQSection({
       {addSchema && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+          dangerouslySetInnerHTML={{ __html: jsonLd(schema) }}
         />
       )}
     </section>

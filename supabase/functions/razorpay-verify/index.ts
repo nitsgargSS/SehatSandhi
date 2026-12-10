@@ -60,12 +60,10 @@ Deno.serve(async (req) => {
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   )
 
-  // A bad signature still gets recorded, so a tampered return is visible rather
-  // than silent — but it must never fulfil.
+  // SECURITY (audit F-06): a bad signature must change nothing. It used to mark the row failed and
+  // overwrite its payment id, so anyone could fail someone else's paid row. Log it, touch nothing.
   if (!valid) {
-    await supabase.from('payments')
-      .update({ status: 'failed', razorpay_payment_id: paymentId })
-      .eq(paymentRowId ? 'id' : 'razorpay_order_id', paymentRowId ?? orderId)
+    console.error('razorpay-verify: signature mismatch')
     return json({ ok: false, error: 'signature mismatch' }, 400)
   }
 

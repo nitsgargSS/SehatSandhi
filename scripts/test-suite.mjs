@@ -2831,6 +2831,39 @@ if (!skip()) {
     expectEq('staff cannot call the receive function themselves', denied, true)
   })
 }
+// 0362 — security audit regression checks (the attacks, each must now fail).
+sec('security audit')
+if (!skip()) {
+  await inRollback(async () => {
+    const as = async (sub) => { await db.query(`set local role authenticated`); await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub, role: 'authenticated' })]) }
+    const back = async () => { await db.query(`select set_config('request.jwt.claims','',true)`); await db.query('reset role') }
+    const fails = async (label, sub, sql, args = []) => {
+      await db.query('savepoint sa')
+      let failed = false
+      try { await as(sub); await db.query(sql, args) } catch { failed = true } finally { await db.query('rollback to savepoint sa'); await back() }
+      expectEq(label, failed, true)
+    }
+    const owner = (await db.query(`select id, auth_uid from businesses where auth_uid is not null order by created_at limit 1`)).rows[0]
+    const stranger = '11111111-1111-1111-1111-111111111111'
+    await fails('an owner cannot set their own renewal_price', owner.auth_uid, `update businesses set renewal_price = 1 where id = $1`, [owner.id])
+    await fails('an owner cannot switch on a paid module flag (finance_module)', owner.auth_uid, `update businesses set finance_module = true where id = $1`, [owner.id])
+    await fails('an owner cannot rewrite their auth_uid', owner.auth_uid, `update businesses set auth_uid = $2 where id = $1`, [owner.id, stranger])
+    const m = (await db.query(`select patient_member_id id, business_id from business_patients where business_id <> $1 limit 1`, [owner.id])).rows[0]
+    if (m) {
+      await fails('a signed-in user cannot link a patient to their own clinic', owner.auth_uid, `select sehat_link_patient_to_business($1, $2, 'walk_in', null)`, [m.id, owner.id])
+      await fails('a clinic cannot read the household of a patient it is not linked to', owner.auth_uid, `select sehat_patient_household($1, $2)`, [owner.id, m.id])
+      await fails('a clinic cannot add a visit for a patient it is not linked to', owner.auth_uid, `insert into patient_visits (business_id, patient_member_id, visit_date) values ($1, $2, current_date)`, [owner.id, m.id])
+    }
+    await fails('a signed-in user cannot purge the site-events log', stranger, `select sehat_purge_old_site_events(0)`)
+    await fails('a signed-in user cannot call the invoice issuer', stranger, `select sehat_issue_invoice(gen_random_uuid())`)
+    const lc = (await db.query(`insert into login_codes (phone, code_hash, expires_at) values ('919000000999', 'x', now() + interval '10 minutes') returning id`)).rows[0].id
+    const claims = []
+    for (let i = 0; i < 7; i++) claims.push((await db.query(`select sehat_otp_claim_attempt('login_codes', $1, 5) n`, [lc])).rows[0].n)
+    expectTrue('an OTP code allows exactly 5 guesses, then none (atomic claim)', claims.slice(0, 5).every(n => n !== null) && claims[5] === null && claims[6] === null, JSON.stringify(claims))
+    const dup = await db.query(`select 1 from pg_indexes where indexname = 'payments_razorpay_payment_id_uq'`)
+    expectEq('a Razorpay payment id can belong to one payment row only', dup.rowCount, 1)
+  })
+}
 sec('integrity')
 const orphanStays = (await raw(`select count(*)::int n from admission_bed_stays s
   left join admissions a on a.id=s.admission_id where a.id is null`))[0].n

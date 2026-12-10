@@ -10,6 +10,7 @@ import { doctorUrl, slugify } from '../lib/links'
 import SiteHeader, { HeaderLink, HeaderCta, shopIcon, PageShell } from '../components/SiteHeader'
 import SiteFooter from '../components/SiteFooter'
 import { DoctorListSkeleton } from '../components/Loading'
+import { jsonLd } from '../lib/safeWeb'
 
 /**
  * A doctor in a search result, and where they sit.
@@ -169,7 +170,7 @@ export default function SpecialityLanding() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(schema) }} />
 
       {/* Most arrivals here are from a WhatsApp or search link rather than from
           our own homepage, so this is the first Sehatsandhi page they see. The

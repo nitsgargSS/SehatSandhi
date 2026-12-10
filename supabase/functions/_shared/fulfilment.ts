@@ -45,7 +45,7 @@ export async function fulfilPayment(
 
   const { data: existing } = await supabase
     .from('payments')
-    .select('id, type, status, amount, addon_codes, addon_practitioner_id, business_id, pricing_plan_code, pricing_mode, monthly_price, period_months, term_start, term_end, modules, subscription_amount, whatsapp_addon, whatsapp_plan, plan_tier')
+    .select('id, razorpay_order_id, type, status, amount, addon_codes, addon_practitioner_id, business_id, pricing_plan_code, pricing_mode, monthly_price, period_months, term_start, term_end, modules, subscription_amount, whatsapp_addon, whatsapp_plan, plan_tier')
     .eq(paymentRowId ? 'id' : 'razorpay_order_id', paymentRowId ?? orderId)
     .maybeSingle()
 
@@ -54,6 +54,17 @@ export async function fulfilPayment(
       ok: false, alreadyPaid: false, businessId: null,
       invoiceNumber: null, invoiceToken: null, invoiceError: null,
       error: `no payment row for order ${orderId}`,
+    }
+  }
+
+  // SECURITY (audit C1): the signature the caller proved covers THIS order and payment only.
+  // A payment row picked by id must be the row that order was created for, or a ₹100 payment
+  // could fulfil any other row (a ₹50,000 top-up, a 12-month plan).
+  if ((existing as { razorpay_order_id?: string | null }).razorpay_order_id !== orderId) {
+    return {
+      ok: false, alreadyPaid: false, businessId: null,
+      invoiceNumber: null, invoiceToken: null, invoiceError: null,
+      error: `payment row does not belong to order ${orderId}`,
     }
   }
 

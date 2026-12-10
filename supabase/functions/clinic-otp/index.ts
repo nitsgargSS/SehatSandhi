@@ -128,6 +128,11 @@ Deno.serve(async (req) => {
 
     if (!match) return json(sameAnswer)
 
+    // SECURITY (audit H3/F-09): at most 6 codes an hour per number, so new codes cannot be requested forever.
+    const { count: lastHour } = await supabase.from('login_codes').select('id', { count: 'exact', head: true })
+      .eq('phone', phone).gte('created_at', new Date(Date.now() - 3_600_000).toISOString())
+    if ((lastHour ?? 0) >= 6) return json({ ...sameAnswer, retryInSeconds: 600 })
+
     const { data: recent } = await supabase
       .from('login_codes').select('created_at')
       .eq('phone', phone).order('created_at', { ascending: false }).limit(1).maybeSingle()
@@ -206,14 +211,14 @@ Deno.serve(async (req) => {
     if (new Date(rec.expires_at) < new Date()) {
       return json({ error: 'That code has expired. Ask for a new one.' }, 400)
     }
-    if (rec.attempts >= MAX_ATTEMPTS) {
-      // Burn it rather than let guessing continue against a live code.
+    // SECURITY (audit H3): claim one attempt atomically BEFORE comparing, so parallel guesses
+    // cannot all see attempts=0. No attempt left: burn the code.
+    const { data: claimed } = await supabase.rpc('sehat_otp_claim_attempt', { p_table: 'login_codes', p_id: rec.id, p_max: MAX_ATTEMPTS })
+    if (claimed === null || claimed === undefined) {
       await supabase.from('login_codes').update({ consumed_at: new Date().toISOString() }).eq('id', rec.id)
       return json({ error: 'Too many wrong tries. Ask for a new code.' }, 429)
     }
-
     if (!timingSafeEqual(await sha256Hex(code), rec.code_hash)) {
-      await supabase.from('login_codes').update({ attempts: rec.attempts + 1 }).eq('id', rec.id)
       return json({ error: 'That code is not right.' }, 400)
     }
 

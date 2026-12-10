@@ -51,6 +51,7 @@ export function SiteFromPath() {
 }
 
 import SiteGallery from './SiteGallery'
+import { safeUrl } from '../lib/safeWeb'
 
 export default function SiteApp({ siteKey, base }: { siteKey: string; base: string }) {
   const [data, setData] = useState<PublicSite | null | undefined>(undefined)
@@ -113,7 +114,7 @@ function FollowUs({ d, t }: P) {
         {fb && <iframe title="Facebook" src={fb} width="500" height="560" loading="lazy"
           style={{ border: 0, maxWidth: '100%', borderRadius: 12, background: '#fff', display: 'block' }}
           allow="encrypted-media; clipboard-write; picture-in-picture; web-share" />}
-        {s.instagram && <a href={s.instagram} target="_blank" rel="noreferrer"
+        {s.instagram && <a href={safeUrl(s.instagram)} target="_blank" rel="noreferrer"
           style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 14, fontWeight: 700, color: 'var(--site-brand)' }}>
           <Instagram size={18} /> Instagram →</a>}
       </Wrap>
@@ -205,7 +206,7 @@ function Home({ d, base, lang, t, gallery }: P & { gallery?: React.ReactNode }) 
               <div style={{ display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap', marginTop: 22, fontSize: 14 }}>
                 {doc && <Link to={`${base}/about`} style={{ color: 'var(--site-brand)', fontWeight: 700, textDecoration: 'none' }}>{t('meet')} {doc.name} →</Link>}
                 {rating && (
-                  <a href={c.google?.url} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--site-ink)', textDecoration: 'none' }}>
+                  <a href={safeUrl(c.google?.url)} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--site-ink)', textDecoration: 'none' }}>
                     <Stars n={rating} /> <b>{rating}</b> {t('onGoogle')} · <span style={{ textDecoration: 'underline' }}>{t('reviewsLink')}</span>
                   </a>
                 )}
@@ -331,7 +332,7 @@ function Home({ d, base, lang, t, gallery }: P & { gallery?: React.ReactNode }) 
               ))}
             </div>
             {d.rating?.count ? <p style={{ marginTop: 14, color: 'var(--site-muted)', fontSize: 14 }}><Stars n={d.rating.average ?? 0} /> {d.rating.average} · {d.rating.count} {t('ratedHere')}</p> : null}
-            {c.google?.url && <a href={c.google.url} target="_blank" rel="noreferrer" style={{ display: 'inline-block', marginTop: 12, color: 'var(--site-brand)', fontWeight: 700, textDecoration: 'none' }}>{t('allReviews')} →</a>}
+            {safeUrl(c.google?.url) && <a href={safeUrl(c.google?.url)} target="_blank" rel="noreferrer" style={{ display: 'inline-block', marginTop: 12, color: 'var(--site-brand)', fontWeight: 700, textDecoration: 'none' }}>{t('allReviews')} →</a>}
           </Wrap>
         </section>
       )}
@@ -567,7 +568,7 @@ function Footer({ d, lang, t }: P) {
           <a href="https://www.sehatsandhi.com/my" style={{ fontSize: 13.5, color: 'var(--site-brand)', fontWeight: 600 }}>{t('myRecords')} →</a>
         </div>
         <div style={{ display: 'flex', gap: 12 }}>
-          {icons.filter(([u]) => u).map(([u, ic, label]) => <a key={label} href={u} target="_blank" rel="noreferrer" aria-label={label} style={{ color: 'var(--site-ink)' }}>{ic}</a>)}
+          {icons.filter(([u]) => safeUrl(u)).map(([u, ic, label]) => <a key={label} href={safeUrl(u)} target="_blank" rel="noreferrer" aria-label={label} style={{ color: 'var(--site-ink)' }}>{ic}</a>)}
         </div>
       </Wrap>
       <Wrap style={{ marginTop: 18, fontSize: 12, color: 'var(--site-muted)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
