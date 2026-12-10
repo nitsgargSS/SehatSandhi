@@ -319,7 +319,7 @@ export default function AdminDashboard() {
   // re-price the platform.
   const [billingPlans, setBillingPlans] = useState<VerticalBillingRow[]>([])
   const [activePlan, setActivePlan] = useState<PlanRow | null>(null)
-  const [pricingKey, setPricingKey] = useState(() => sessionStorage.getItem('pricing_key') || '')
+  const [pricingKey, setPricingKey] = useState('')   // SECURITY (audit F-03): kept in memory only, never in sessionStorage
   // Authorised to change pricing — by the admin session, or by a typed key.
   const [pricingReady, setPricingReady] = useState(false)
   const [keyInput, setKeyInput] = useState('')
@@ -353,7 +353,8 @@ export default function AdminDashboard() {
   }
   const invoicesCsv = () => {
     const head = ['Invoice', 'Date', 'Business', 'GSTIN', 'Place of supply', 'Taxable', 'GST %', 'CGST', 'SGST', 'IGST', 'Tax', 'Total', 'Status']
-    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
+    // SECURITY (audit F-15): a value starting = + - @ would run as a formula when opened in a spreadsheet; mark it as text.
+    const esc = (v: unknown) => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = `'${t}`; return `"${t.replace(/"/g, '""')}"` }
     const lines = [head.map(esc).join(',')].concat(invoices.map(iv => [iv.invoice_number, iv.invoice_date, iv.recipient_name, iv.recipient_gstin,
       iv.place_of_supply, iv.taxable_value, iv.gst_rate, iv.cgst_amount, iv.sgst_amount, iv.igst_amount, iv.tax_total, iv.total_amount, iv.status].map(esc).join(',')))
     const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
@@ -379,7 +380,6 @@ export default function AdminDashboard() {
       const inv = await adminPricing<{ invoices: InvoiceRow[]; summary: InvoiceMonth[] }>(key, 'invoices')
       setInvoices(inv.invoices || [])
       setInvoiceMonths(inv.summary || [])
-      if (key) sessionStorage.setItem('pricing_key', key)
       setPricingKey(key)
       setPricingReady(true)
     } catch (e) {
