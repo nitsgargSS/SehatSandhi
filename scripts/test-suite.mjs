@@ -2860,6 +2860,28 @@ if (!skip()) {
     const claims = []
     for (let i = 0; i < 7; i++) claims.push((await db.query(`select sehat_otp_claim_attempt('login_codes', $1, 5) n`, [lc])).rows[0].n)
     expectTrue('an OTP code allows exactly 5 guesses, then none (atomic claim)', claims.slice(0, 5).every(n => n !== null) && claims[5] === null && claims[6] === null, JSON.stringify(claims))
+    // 0365 — anonymous visitors, unconfirmed emails, member edits.
+    const anon = async (sql) => { await db.query('savepoint an'); let r; try { await db.query('set local role anon'); r = { ok: true, rows: (await db.query(sql)).rows } } catch (e) { r = { ok: false } } finally { await db.query('rollback to savepoint an'); await db.query('reset role') } return r }
+    expectEq('an anonymous visitor cannot read a clinic\'s login email', (await anon(`select email from businesses limit 1`)).ok, false)
+    expectEq('an anonymous visitor cannot read a clinic\'s login id', (await anon(`select auth_uid from businesses limit 1`)).ok, false)
+    expectEq('an anonymous visitor still reads the public listing', (await anon(`select id, name, status, phone from businesses limit 1`)).ok, true)
+    expectEq('an anonymous visitor cannot read the opt-out list', (await anon(`select phone from opt_outs limit 1`)).ok, false)
+    expectEq('an anonymous visitor cannot read rating phone hashes', (await anon(`select patient_phone_hash from ratings limit 1`)).ok, false)
+    expectEq('ratings still read without the hash', (await anon(`select id, overall_rating, review_text from ratings limit 1`)).ok, true)
+    const uid2 = '22222222-2222-2222-2222-222222222222'
+    const bz = (await db.query(`select id, email from businesses where email is not null and email <> '' and auth_uid is null limit 1`)).rows[0]
+    if (bz) {
+      await db.query(`insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at, created_at, updated_at) values ($1, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', $2, null, now(), now())`, [uid2, bz.email])
+      const roleOf = async () => { await db.query('set local role authenticated'); await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid2, role: 'authenticated', email: bz.email })]); const r = (await db.query(`select sehat_caller_role($1) r`, [bz.id])).rows[0].r; await db.query(`select set_config('request.jwt.claims','',true)`); await db.query('reset role'); return r }
+      expectEq('a login whose email is NOT confirmed does not become the clinic owner by email', await roleOf(), null)
+      await db.query(`update auth.users set email_confirmed_at = now() where id = $1`, [uid2])
+      expectEq('the same login with a confirmed email still does (legacy email owners keep working)', await roleOf(), 'owner')
+    }
+    const own = (await db.query(`select bp.patient_member_id id, b.auth_uid from business_patients bp join businesses b on b.id = bp.business_id where b.auth_uid is not null limit 1`)).rows[0]
+    if (own) await fails('a clinic cannot re-home its own patient member under another phone', own.auth_uid, `update patient_members set patient_id = (select id from patients where id <> (select patient_id from patient_members where id = $1) limit 1) where id = $1`, [own.id])
+    const hits = []
+    for (let i = 0; i < 4; i++) hits.push((await db.query(`select sehat_rate_hit('test:rl', 3, 60) ok`)).rows[0].ok)
+    expectTrue('the rate limiter allows the limit and then refuses', hits[0] && hits[1] && hits[2] && !hits[3], JSON.stringify(hits))
     const dup = await db.query(`select 1 from pg_indexes where indexname = 'payments_razorpay_payment_id_uq'`)
     expectEq('a Razorpay payment id can belong to one payment row only', dup.rowCount, 1)
   })

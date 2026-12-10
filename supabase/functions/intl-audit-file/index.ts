@@ -13,6 +13,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders, json } from '../_shared/cors.ts'
+import { clientIp } from '../_shared/clientIp.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -26,7 +27,7 @@ Deno.serve(async (req) => {
   const ids = Array.isArray(body.ids) ? body.ids.map(String).filter((x) => UUID_RE.test(x)).slice(0, 200) : []
   if (!/^[0-9a-f]{24,64}$/.test(token) || ids.length === 0) return json({ error: 'not found' }, 404)
 
-  const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim().slice(0, 100) || null
+  const ip = clientIp(req) || null
   const ua = (req.headers.get('user-agent') ?? '').slice(0, 300) || null
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 

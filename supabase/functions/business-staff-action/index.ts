@@ -343,8 +343,26 @@ async function apply(who: any, requestId: string): Promise<Response> {
   }
   await Promise.all(sends)
 
-  return json({ ok: true, result, invite })
+  return json({ ok: true, result, invite: (added && !(await mayReturnLink(db, r.business_id, r.practitioner_id))) ? withoutLink(invite) : invite })
 }
+
+/**
+ * SECURITY (audit F-07): the set-up link lets whoever holds it set the password for that person's
+ * login. Handing it to the requester is fine for staff the clinic just CREATED, and a takeover for a
+ * doctor who was already on the platform. So the link is returned only for someone with no other
+ * clinic who was created minutes before this affiliation; everyone else gets the email only.
+ */
+// deno-lint-ignore no-explicit-any
+async function mayReturnLink(db: any, businessId: string, practitionerId: string): Promise<boolean> {
+  const { data: p } = await db.from('practitioners').select('created_at, auth_uid').eq('id', practitionerId).maybeSingle()
+  if (!p || p.auth_uid) return false
+  const { data: affs } = await db.from('business_practitioners').select('business_id, created_at').eq('practitioner_id', practitionerId)
+  if (!affs || affs.length !== 1 || affs[0].business_id !== businessId) return false
+  const gap = Math.abs(new Date(affs[0].created_at).getTime() - new Date(p.created_at).getTime())
+  return Number.isFinite(gap) && gap < 10 * 60_000
+}
+// deno-lint-ignore no-explicit-any
+const withoutLink = (inv: any) => (inv ? { ...inv, link: null, whatsapp: null } : inv)
 
 /** Resend the set-up link, or just hand it back for a WhatsApp share. */
 // deno-lint-ignore no-explicit-any
@@ -366,5 +384,6 @@ async function invite(who: any, body: Row): Promise<Response> {
       .eq('business_id', businessId).eq('nurse_id', practitionerId).eq('doctor_id', mine ?? '')
     if (myRole !== 'doctor' || !count) return json({ error: 'Only the owner or a manager can send this.' }, 403)
   }
-  return json({ invite: await sendStaffInvite(db, businessId, practitionerId, { send: body.send !== false }) })
+  const inv = await sendStaffInvite(db, businessId, practitionerId, { send: body.send !== false })
+  return json({ invite: (await mayReturnLink(db, businessId, practitionerId)) ? inv : withoutLink(inv) })
 }

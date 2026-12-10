@@ -30,6 +30,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import Anthropic from 'npm:@anthropic-ai/sdk'
 import { corsHeaders, json } from '../_shared/cors.ts'
+import { clientIp } from '../_shared/clientIp.ts'
 
 const MODEL = 'claude-sonnet-5-5'
 const MAX_QUESTION = 600
@@ -96,7 +97,7 @@ Deno.serve(async (req) => {
   const { data: biz } = await db.rpc('sehat_site_business', { p_key: key })
   if (!biz) return json({ ok: false, error: 'This website is not set up for questions.' }, 404)
 
-  const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim()
+  const ip = clientIp(req)
   const ipHash = ip ? await sha256(`${url}|site-ask|${ip}`) : null
   const since = (mins: number) => new Date(Date.now() - mins * 60_000).toISOString()
   const [mine, site] = await Promise.all([

@@ -300,7 +300,7 @@ Deno.serve(async (req) => {
     // AiSensy checks the URL with a GET when it is saved.
     return json({ ok: true })
   }
-  if (!secret || url.searchParams.get('key') !== secret) return json({ error: 'unauthorised' }, 401)
+  if (!secret || !timingSafeEqual(url.searchParams.get('key') ?? '', secret)) return json({ error: 'unauthorised' }, 401)
 
   const raw = await req.text()
   let payload: Any
@@ -313,6 +313,10 @@ Deno.serve(async (req) => {
   if (signature && appSecret) {
     signed = timingSafeEqual(signature, `sha256=${await hmacHex(appSecret, raw)}`)
     if (!signed) return json({ error: 'bad signature' }, 401)
+  } else if (appSecret && Deno.env.get('WA_ALLOW_UNSIGNED') !== 'true') {
+    // SECURITY (audit F-05): the shared key alone (which each clinic's own Meta account can read back)
+    // must not be enough. Set WA_ALLOW_UNSIGNED=true only while a sender that cannot sign (AiSensy) is live.
+    return json({ error: 'signature required' }, 401)
   }
 
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)

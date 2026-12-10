@@ -27,6 +27,7 @@ import { corsHeaders, json } from '../_shared/cors.ts'
 import { sendTemplate } from '../_shared/whatsapp.ts'
 import { ensureLoginFor } from '../_shared/loginAccount.ts'
 import { isTestNumber } from '../_shared/testNumbers.ts'
+import { clientIp } from '../_shared/clientIp.ts'
 
 const CODE_TTL_MINUTES = 10
 const MAX_ATTEMPTS = 5
@@ -111,6 +112,16 @@ Deno.serve(async (req) => {
 
   // ── request ──────────────────────────────────────────────────────────────
   if (body.action === 'request') {
+    // SECURITY (audit F-09): one address, at most 15 code requests an hour, and a platform-wide ceiling,
+    // so these endpoints cannot be used to send unlimited paid WhatsApp messages.
+    {
+      const ip = clientIp(req)
+      const [{ data: okIp }, { data: okAll }] = await Promise.all([
+        supabase.rpc('sehat_rate_hit', { p_key: `otp:clinic:ip:${ip}`, p_limit: 15, p_window_seconds: 3600 }),
+        supabase.rpc('sehat_rate_hit', { p_key: `otp:clinic:all`, p_limit: 1500, p_window_seconds: 3600 }),
+      ])
+      if (okIp === false || okAll === false) return json({ error: 'Too many requests. Please try again later.' }, 429)
+    }
     // Match on the digits, however the number was typed at signup. Either side
     // of the model can log in: a business on its own number, and a doctor on
     // theirs — a visiting consultant has no listing of their own to be found by.
