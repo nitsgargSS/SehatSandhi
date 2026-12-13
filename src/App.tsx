@@ -14,6 +14,7 @@ import StagingBanner from './components/StagingBanner'
 // billing screens and the signup wizard before seeing anything. PatientHome
 // stays eager — it is the first paint for almost everyone who arrives.
 const Browse = lazy(() => import('./pages/Browse'))
+const DoctorsMeet = lazy(() => import('./pages/DoctorsMeet'))
 const SpecialityLanding = lazy(() => import('./pages/SpecialityLanding'))
 const DoctorLogin = lazy(() => import('./pages/doctor/Login'))
 import PasswordGate from './components/PasswordGate'
@@ -313,6 +314,7 @@ export default function App() {
           <Route path="/audit/:token" element={<AuditPage />} />
           <Route path="/about" element={<About />} />
           <Route path="/contact" element={<Contact />} />
+          <Route path="/meet" element={<DoctorsMeet />} />
           <Route path="/my" element={<MyHome />} />
           <Route path="/my/requests" element={<MyRequests />} />
           <Route path="/my/records" element={<MyRecords />} />

@@ -17,6 +17,7 @@ import SandboxPanel from './SandboxPanel'
 import GstFilingPanel from './GstFilingPanel'
 import InternationalAdminPanel from './InternationalAdminPanel'
 import PartnersPanel from './PartnersPanel'
+import EventLeadsPanel from './EventLeadsPanel'
 import InsightsPanel from './InsightsPanel'
 import LeadsPanel from './LeadsPanel'
 import WhatsAppMarketingPanel from './WhatsAppMarketingPanel'
@@ -53,7 +54,7 @@ interface BusinessRow extends Business {
   verification_notes?: string | null
 }
 
-type Tab = 'pending' | 'all' | 'leads' | 'privacy' | 'whatsapp' | 'camps' | 'coupons' | 'billing' | 'reports' | 'partners' | 'international'
+type Tab = 'pending' | 'all' | 'leads' | 'privacy' | 'whatsapp' | 'camps' | 'coupons' | 'billing' | 'reports' | 'partners' | 'international' | 'meet'
   | 'insights' | 'gst' | 'team' | 'account' | 'sandbox' | 'messages' | 'social'
 
 // 0145: what a manager's panel shows. Billing is view-only for them. WhatsApp
@@ -871,6 +872,8 @@ export default function AdminDashboard() {
               { id: 'gst', label: 'GST', count: 0, badge: false },
               { id: 'partners', label: 'Partners', count: 0, badge: false },
               { id: 'international', label: 'International', count: 0, badge: false },
+              // 0367: the doctors' meet registrations and survey answers.
+              { id: 'meet', label: 'Doctors meet', count: 0, badge: false },
               { id: 'team', label: 'Team', count: 0, badge: false },
               { id: 'account', label: 'Account', count: 0, badge: false },
               // Only reachable while pointed at the sandbox backend — the purge
@@ -2130,6 +2133,7 @@ export default function AdminDashboard() {
           {/* 0255: marketing partners and their incentives — admins only (the database refuses managers too). */}
           {tab === 'partners' && !isManager && <PartnersPanel />}
           {tab === 'international' && <InternationalAdminPanel isManager={isManager} />}
+          {tab === 'meet' && !isManager && <EventLeadsPanel />}
 
           {tab === 'account' && (
             <div className="space-y-6 max-w-xl">

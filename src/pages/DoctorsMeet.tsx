@@ -1,0 +1,242 @@
+import { useEffect, useState } from 'react'
+import { CheckCircle2, MessageCircle, Send } from 'lucide-react'
+import { activeConfig } from '../lib/env'
+import SiteHeader, { PageShell } from '../components/SiteHeader'
+import SiteFooter from '../components/SiteFooter'
+import { phoneProblem } from '../lib/credentials'
+import PhoneError from '../components/PhoneError'
+import { CALL_NUMBER } from '../types'
+
+// The doctors' meet: registration plus a three-minute survey, in English.
+// Posts to the event-register edge function (0367). Not for search engines: it is shared by QR and
+// message with the doctors invited. The same mobile filling it twice updates the same entry.
+
+const GAPS: [string, string][] = [
+  ['queue', 'Waiting room and queue'],
+  ['billing', 'Billing and collections'],
+  ['records', 'Patient records and history'],
+  ['followup', 'Follow-ups and reminders'],
+  ['pharmacy', 'Pharmacy'],
+  ['lab', 'Lab and reports'],
+  ['reach', 'Reaching new patients'],
+  ['abha', 'ABHA / ABDM'],
+  ['reports', 'Reports and numbers'],
+  ['staff', 'Staff and their work'],
+]
+const INTERESTS: [string, string][] = [
+  ['demo', 'See a short demo'],
+  ['free_month', 'Try it free for a month'],
+  ['setup_for_me', 'Set up my clinic for me'],
+  ['quote', 'Send me the price'],
+  ['abha_updates', 'Keep me updated on ABHA'],
+]
+const CHANNELS: [string, string][] = [
+  ['website', 'Our own website'],
+  ['google', 'Google Business Profile (Maps)'],
+  ['social', 'Facebook / Instagram'],
+  ['whatsapp', 'WhatsApp messages to patients'],
+  ['listing', 'Listings (Practo, Justdial and similar)'],
+  ['ads', 'Paid ads'],
+  ['none', 'None of these'],
+]
+const RATE = ['1', '2', '3', '4', '5']
+
+type F = {
+  name: string; phone: string; email: string; speciality: string; clinic_name: string; city: string
+  doctors: string; staff: string; beds: string
+  current_system: '' | 'none' | 'paper' | 'software' | 'partial' | 'other'; system_name: string; years_using: string
+  marketing_channels: string[]; marketing_tool: string; marketing_wish: string
+  rate_ease: string; rate_speed: string; rate_support: string; rate_price: string
+  gaps: string[]; gaps_other: string; wishes: string; interests: string[]; question: string
+  consent: boolean; website: string
+}
+const empty: F = {
+  name: '', phone: '', email: '', speciality: '', clinic_name: '', city: '', doctors: '', staff: '', beds: '',
+  current_system: '', system_name: '', years_using: '', rate_ease: '', rate_speed: '', rate_support: '', rate_price: '',
+  gaps: [], gaps_other: '', wishes: '', interests: [], question: '', consent: false, website: '',
+  marketing_channels: [], marketing_tool: '', marketing_wish: '',
+}
+
+export default function DoctorsMeet() {
+  const [f, setF] = useState<F>(empty)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [done, setDone] = useState(false)
+
+  useEffect(() => {
+    document.title = 'Doctors’ meet · Sehatsandhi'
+    const m = document.createElement('meta'); m.name = 'robots'; m.content = 'noindex, nofollow'; document.head.appendChild(m)
+    return () => { m.remove() }
+  }, [])
+
+  const set = <K extends keyof F>(k: K, v: F[K]) => setF(x => ({ ...x, [k]: v }))
+  const toggle = (k: 'gaps' | 'interests' | 'marketing_channels', v: string) => setF(x => ({ ...x, [k]: x[k].includes(v) ? x[k].filter(y => y !== v) : [...x[k], v] }))
+  const text = (k: keyof F) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => set(k, e.target.value as never)
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setErr('')
+    { const bad = phoneProblem(f.phone, true); if (bad) { setErr(bad); return } }
+    if (f.name.trim().length < 2) { setErr('Please tell us your name.'); return }
+    if (!f.consent) { setErr('Please tick the box so we can contact you.'); return }
+    setBusy(true)
+    try {
+      const { url, anon } = activeConfig()
+      const res = await fetch(`${url}/functions/v1/event-register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: anon, Authorization: `Bearer ${anon}` },
+        body: JSON.stringify({ ...f, event: 'doctors-meet', lang: 'en' }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok || !body.ok) throw new Error(body.error || 'Could not send. Please try again.')
+      setDone(true); window.scrollTo({ top: 0 })
+    } catch (e2) { setErr((e2 as Error).message) } finally { setBusy(false) }
+  }
+
+  const label = 'block text-xs font-semibold text-gray-600 mb-1'
+  const wa = `https://wa.me/${CALL_NUMBER}?text=${encodeURIComponent('Hello, I have a question about Sehatsandhi')}`
+
+  if (done) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex flex-col">
+        <SiteHeader />
+        <PageShell style={{ paddingTop: 40, paddingBottom: 40, width: '100%' }}>
+          <div className="max-w-xl card text-center">
+            <CheckCircle2 className="w-10 h-10 text-teal-500 mx-auto mb-3" />
+            <h1 className="text-2xl font-bold text-navy-700">Thank you, {f.name.split(' ')[0]}</h1>
+            <p className="text-gray-600 mt-2">We have your details. We will set up your clinic page and get in touch.</p>
+            <p className="text-gray-600 mt-4 text-sm">Any question, any time, on WhatsApp</p>
+            <a href={wa} target="_blank" rel="noreferrer" className="btn-teal mt-3 inline-flex"><MessageCircle className="w-4 h-4" /> Ask us on WhatsApp</a>
+            <p className="text-xs text-gray-400 mt-4">You can fill this form again with the same mobile number to change an answer.</p>
+          </div>
+        </PageShell>
+        <SiteFooter />
+      </div>
+    )
+  }
+
+  const stars = (k: 'rate_ease' | 'rate_speed' | 'rate_support' | 'rate_price', en: string) => (
+    <div className="flex items-center gap-3 flex-wrap">
+      <span className="text-sm text-gray-700 w-48">{en}</span>
+      <div className="flex gap-1">
+        {RATE.map(r => (
+          <button key={r} type="button" onClick={() => set(k, f[k] === r ? '' : r)} aria-label={`${en} ${r} of 5`}
+            className={`w-9 h-9 rounded-lg border text-sm font-semibold ${f[k] === r ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-gray-600 border-gray-200'}`}>{r}</button>
+        ))}
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="min-h-screen bg-gray-50 flex flex-col">
+      <SiteHeader />
+      <PageShell style={{ paddingTop: 32, paddingBottom: 40, width: '100%' }}>
+        <form onSubmit={submit} className="max-w-2xl space-y-5" noValidate>
+          <div>
+            <h1 className="text-3xl font-bold text-navy-700">Doctors’ meet</h1>
+            <p className="text-gray-500 mt-1">Register in two minutes and tell us how your clinic runs today. We will prepare your own clinic page and QR poster before you leave.</p>
+          </div>
+
+          <section className="card space-y-3">
+            <h2 className="font-bold text-navy-700">1. About you</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block"><span className={label}>Name *</span>
+                <input className="input-field" value={f.name} onChange={text('name')} maxLength={100} autoComplete="name" required /></label>
+              <label className="block"><span className={label}>Mobile *</span>
+                <input className="input-field" value={f.phone} onChange={text('phone')} inputMode="tel" maxLength={15} autoComplete="tel" placeholder="98765 43210" required />
+                <PhoneError value={f.phone} /></label>
+              <label className="block"><span className={label}>Speciality</span>
+                <input className="input-field" value={f.speciality} onChange={text('speciality')} maxLength={80} placeholder="e.g. Eye, Dental, General" /></label>
+              <label className="block"><span className={label}>Clinic or hospital name</span>
+                <input className="input-field" value={f.clinic_name} onChange={text('clinic_name')} maxLength={120} /></label>
+              <label className="block"><span className={label}>City</span>
+                <input className="input-field" value={f.city} onChange={text('city')} maxLength={80} /></label>
+              <label className="block"><span className={label}>Email (optional)</span>
+                <input className="input-field" type="email" value={f.email} onChange={text('email')} maxLength={200} autoComplete="email" /></label>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <label className="block"><span className={label}>Doctors</span><input className="input-field" inputMode="numeric" value={f.doctors} onChange={text('doctors')} maxLength={3} /></label>
+              <label className="block"><span className={label}>Staff</span><input className="input-field" inputMode="numeric" value={f.staff} onChange={text('staff')} maxLength={4} /></label>
+              <label className="block"><span className={label}>Beds</span><input className="input-field" inputMode="numeric" value={f.beds} onChange={text('beds')} maxLength={4} /></label>
+            </div>
+          </section>
+
+          <section className="card space-y-3">
+            <h2 className="font-bold text-navy-700">2. How you run today</h2>
+            <label className="block"><span className={label}>What do you use now?</span>
+              <select className="input-field" value={f.current_system} onChange={text('current_system')}>
+                <option value="">—</option>
+                <option value="none">Nothing yet</option>
+                <option value="paper">Paper registers</option>
+                <option value="software">Software for everything</option>
+                <option value="partial">Software for some work, paper for the rest</option>
+                <option value="other">Something else</option>
+              </select></label>
+            {['software', 'partial', 'other'].includes(f.current_system) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block"><span className={label}>{f.current_system === 'other' ? 'What do you use?' : 'Which software?'}</span><input className="input-field" value={f.system_name} onChange={text('system_name')} maxLength={80} /></label>
+                <label className="block"><span className={label}>For how many years? (optional)</span><input className="input-field" inputMode="numeric" value={f.years_using} onChange={text('years_using')} maxLength={2} /></label>
+              </div>
+            )}
+            {['software', 'partial'].includes(f.current_system) && (
+              <div className="space-y-2">
+                <p className="text-xs text-gray-500">Rate it from 1 (poor) to 5 (excellent)</p>
+                {stars('rate_ease', 'Easy to use')}
+                {stars('rate_speed', 'Speed')}
+                {stars('rate_support', 'Support')}
+                {stars('rate_price', 'Value for money')}
+              </div>
+            )}
+            <div>
+              <span className={label}>Where do you lose time or money? Tick all</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {GAPS.map(([k, l]) => (
+                  <label key={k} className="flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" className="mt-1" checked={f.gaps.includes(k)} onChange={() => toggle('gaps', k)} />{l}</label>
+                ))}
+              </div>
+              <input className="input-field mt-2" value={f.gaps_other} onChange={text('gaps_other')} maxLength={200} placeholder="Something else" />
+            </div>
+            <label className="block"><span className={label}>What would you most like to change or see?</span>
+              <textarea className="input-field" rows={3} value={f.wishes} onChange={text('wishes')} maxLength={1500} /></label>
+          </section>
+
+          <section className="card space-y-3">
+            <h2 className="font-bold text-navy-700">3. Online marketing</h2>
+            <div>
+              <span className={label}>Which of these do you use today to reach patients? Tick all</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {CHANNELS.map(([k, l]) => (
+                  <label key={k} className="flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" className="mt-1" checked={f.marketing_channels.includes(k)} onChange={() => toggle('marketing_channels', k)} />{l}</label>
+                ))}
+              </div>
+            </div>
+            <label className="block"><span className={label}>Any automated marketing tool you use? Name it (optional)</span>
+              <input className="input-field" value={f.marketing_tool} onChange={text('marketing_tool')} maxLength={120} placeholder="e.g. a posting tool, a messaging tool, an agency" /></label>
+            <label className="block"><span className={label}>How would you like to improve your online marketing? A few words (optional)</span>
+              <textarea className="input-field" rows={2} value={f.marketing_wish} onChange={text('marketing_wish')} maxLength={600} /></label>
+          </section>
+
+          <section className="card space-y-3">
+            <h2 className="font-bold text-navy-700">4. Next step</h2>
+            <div className="space-y-2">
+              {INTERESTS.map(([k, l]) => (
+                <label key={k} className="flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" className="mt-1" checked={f.interests.includes(k)} onChange={() => toggle('interests', k)} />{l}</label>
+              ))}
+            </div>
+            <label className="block"><span className={label}>One question for us</span>
+              <textarea className="input-field" rows={3} value={f.question} onChange={text('question')} maxLength={1500} /></label>
+          </section>
+
+          <input type="text" name="website" value={f.website} onChange={text('website')} tabIndex={-1} autoComplete="off" aria-hidden="true"
+            style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }} />
+          <label className="flex items-start gap-2 text-sm text-gray-700">
+            <input type="checkbox" className="mt-1" checked={f.consent} onChange={e => set('consent', e.target.checked)} />
+            <span>I agree that Sehatsandhi may contact me about this and keep these details to set up my clinic page. See the <a className="text-teal-700 underline" href="/privacy" target="_blank" rel="noreferrer">privacy policy</a>.</span>
+          </label>
+          {err && <p className="text-sm text-red-600">{err}</p>}
+          <button type="submit" disabled={busy} className="btn-teal disabled:opacity-50"><Send className="w-4 h-4" /> {busy ? 'Sending…' : 'Register'}</button>
+        </form>
+      </PageShell>
+      <SiteFooter />
+    </div>
+  )
+}
