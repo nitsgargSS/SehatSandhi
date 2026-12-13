@@ -128,9 +128,9 @@ export default function DoctorsMeet() {
           <section className="card space-y-3">
             <h2 className="font-bold text-navy-700">1. About you</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="block"><span className={label}>Name</span>
+              <label className="block"><span className={label}>Name *</span>
                 <input className="input-field" value={f.name} onChange={text('name')} maxLength={100} autoComplete="name" required /></label>
-              <label className="block"><span className={label}>Mobile</span>
+              <label className="block"><span className={label}>Mobile *</span>
                 <input className="input-field" value={f.phone} onChange={text('phone')} inputMode="tel" maxLength={15} autoComplete="tel" placeholder="98765 43210" required />
                 <PhoneError value={f.phone} /></label>
               <label className="block"><span className={label}>Speciality</span>
