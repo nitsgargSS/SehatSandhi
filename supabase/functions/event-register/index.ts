@@ -9,6 +9,7 @@
 //
 // POST { event?, name, phone, email?, speciality?, clinic_name?, city?, doctors?, staff?, beds?,
 //        current_system?, system_name?, years_using?, rate_ease|speed|support|price?, gaps?[],
+//        attending? 'yes'|'maybe'|'no', guests? (0-20), source? (the ?ref= tag),
 //        gaps_other?, wishes?, marketing_channels?[], marketing_tool?, marketing_wish?, interests?[], question?, consent: true, lang?, website? (honeypot) }
 //   → { ok: true }  |  { ok: false, error }
 
@@ -79,6 +80,9 @@ Deno.serve(async (req) => {
     rate_ease: int(b.rate_ease, 1, 5), rate_speed: int(b.rate_speed, 1, 5),
     rate_support: int(b.rate_support, 1, 5), rate_price: int(b.rate_price, 1, 5),
     gaps: pick(b.gaps, GAPS), gaps_other: clean(b.gaps_other, 200) || null,
+    attending: ['yes', 'maybe', 'no'].includes(clean(b.attending, 8)) ? clean(b.attending, 8) : null,
+    guests: int(b.guests, 0, 20),
+    source: clean(b.source, 40).toLowerCase().replace(/[^a-z0-9_-]/g, '') || null,
     wishes: longText(b.wishes, 1500) || null,
     marketing_channels: pick(b.marketing_channels, CHANNELS),
     marketing_tool: clean(b.marketing_tool, 120) || null,

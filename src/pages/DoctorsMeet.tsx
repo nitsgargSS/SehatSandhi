@@ -46,6 +46,7 @@ type F = {
   doctors: string; staff: string; beds: string
   current_system: '' | 'none' | 'paper' | 'software' | 'partial' | 'other'; system_name: string; years_using: string
   marketing_channels: string[]; marketing_tool: string; marketing_wish: string
+  attending: '' | 'yes' | 'maybe' | 'no'; guests: string
   rate_ease: string; rate_speed: string; rate_support: string; rate_price: string
   gaps: string[]; gaps_other: string; wishes: string; interests: string[]; question: string
   consent: boolean; website: string
@@ -54,11 +55,14 @@ const empty: F = {
   name: '', phone: '', email: '', speciality: '', clinic_name: '', city: '', doctors: '', staff: '', beds: '',
   current_system: '', system_name: '', years_using: '', rate_ease: '', rate_speed: '', rate_support: '', rate_price: '',
   gaps: [], gaps_other: '', wishes: '', interests: [], question: '', consent: false, website: '',
-  marketing_channels: [], marketing_tool: '', marketing_wish: '',
+  marketing_channels: [], marketing_tool: '', marketing_wish: '', attending: '', guests: '',
 }
 
 export default function DoctorsMeet() {
-  const [f, setF] = useState<F>(empty)
+  // A personal link can carry ?name= and ?phone= (prefilled) and ?ref= (which circle it came from).
+  const q = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search)
+  const [f, setF] = useState<F>({ ...empty, name: (q.get('name') ?? '').slice(0, 100), phone: (q.get('phone') ?? '').slice(0, 15) })
+  const source = (q.get('ref') ?? '').slice(0, 40)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [done, setDone] = useState(false)
@@ -77,6 +81,7 @@ export default function DoctorsMeet() {
     e.preventDefault(); setErr('')
     { const bad = phoneProblem(f.phone, true); if (bad) { setErr(bad); return } }
     if (f.name.trim().length < 2) { setErr('Please tell us your name.'); return }
+    if (!f.attending) { setErr('Please tell us if you will attend.'); return }
     if (!f.consent) { setErr('Please tick the box so we can contact you.'); return }
     setBusy(true)
     try {
@@ -84,7 +89,7 @@ export default function DoctorsMeet() {
       const res = await fetch(`${url}/functions/v1/event-register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', apikey: anon, Authorization: `Bearer ${anon}` },
-        body: JSON.stringify({ ...f, event: 'doctors-meet', lang: 'en' }),
+        body: JSON.stringify({ ...f, event: 'doctors-meet', lang: 'en', source }),
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok || !body.ok) throw new Error(body.error || 'Could not send. Please try again.')
@@ -103,7 +108,7 @@ export default function DoctorsMeet() {
           <div className="max-w-xl card text-center">
             <CheckCircle2 className="w-10 h-10 text-teal-500 mx-auto mb-3" />
             <h1 className="text-2xl font-bold text-navy-700">Thank you, {f.name.split(' ')[0]}</h1>
-            <p className="text-gray-600 mt-2">We have your details. We will set up your clinic page and get in touch.</p>
+            <p className="text-gray-600 mt-2">{f.attending === 'no' ? 'Thank you for letting us know. We will keep you updated.' : 'You are registered. We are preparing your clinic setup for the day. The date, venue and time will be shared with you on WhatsApp.'}</p>
             <p className="text-gray-600 mt-4 text-sm">Any question, any time, on WhatsApp</p>
             <a href={wa} target="_blank" rel="noreferrer" className="btn-teal mt-3 inline-flex"><MessageCircle className="w-4 h-4" /> Ask us on WhatsApp</a>
             <p className="text-xs text-gray-400 mt-4">You can fill this form again with the same mobile number to change an answer.</p>
@@ -135,6 +140,21 @@ export default function DoctorsMeet() {
             <h1 className="text-3xl font-bold text-navy-700">Doctors’ meet</h1>
             <p className="text-gray-500 mt-1">Register in two minutes and tell us how your clinic runs today. We will prepare your own clinic page and QR poster before you leave.</p>
           </div>
+
+          <section className="card space-y-3">
+            <h2 className="font-bold text-navy-700">Will you attend?</h2>
+            <p className="text-xs text-gray-500">The date, venue and time will be shared with you on WhatsApp.</p>
+            <div className="flex flex-wrap gap-2">
+              {([['yes', 'Yes, I will attend'], ['maybe', 'Maybe'], ['no', 'Cannot make it']] as const).map(([v, l]) => (
+                <button key={v} type="button" onClick={() => set('attending', v)}
+                  className={`px-4 py-2 rounded-lg border text-sm font-semibold ${f.attending === v ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-gray-700 border-gray-200'}`}>{l}</button>
+              ))}
+            </div>
+            {f.attending !== '' && f.attending !== 'no' && (
+              <label className="block max-w-xs"><span className={label}>Anyone coming with you? (assistant, colleague)</span>
+                <input className="input-field" inputMode="numeric" value={f.guests} onChange={text('guests')} maxLength={2} placeholder="0" /></label>
+            )}
+          </section>
 
           <section className="card space-y-3">
             <h2 className="font-bold text-navy-700">1. About you</h2>
