@@ -6,6 +6,7 @@ import SiteFooter from '../components/SiteFooter'
 import { phoneProblem } from '../lib/credentials'
 import PhoneError from '../components/PhoneError'
 import { CALL_NUMBER } from '../types'
+import MeetStory from './meet/MeetStory'
 
 // The doctors' meet: registration plus a three-minute survey, in English.
 // Posts to the event-register edge function (0367). Not for search engines: it is shared by QR and
@@ -113,6 +114,10 @@ export default function DoctorsMeet() {
             <a href={wa} target="_blank" rel="noreferrer" className="btn-teal mt-3 inline-flex"><MessageCircle className="w-4 h-4" /> Ask us on WhatsApp</a>
             <p className="text-xs text-gray-400 mt-4">You can fill this form again with the same mobile number to change an answer.</p>
           </div>
+          <div className="max-w-4xl mt-10">
+            <h2 className="text-xl font-bold text-navy-700 mb-3">While you wait: see how it works</h2>
+            <MeetStory />
+          </div>
         </PageShell>
         <SiteFooter />
       </div>
@@ -135,9 +140,44 @@ export default function DoctorsMeet() {
     <div className="min-h-screen bg-gray-50 flex flex-col">
       <SiteHeader />
       <PageShell style={{ paddingTop: 32, paddingBottom: 40, width: '100%' }}>
-        <form onSubmit={submit} className="max-w-2xl space-y-5" noValidate>
+        <div className="max-w-4xl">
+          <section className="mb-10">
+            <h1 className="text-3xl sm:text-4xl font-bold text-navy-700">Your clinic, set up and ready to try, before you leave</h1>
+            <p className="text-gray-600 mt-3 text-lg">Sehatsandhi is one simple system for the clinic, the small hospital, the pharmacy and the lab: patients, queue, billing, records, reminders and referrals, in English and on your phone.</p>
+            <p className="text-gray-500 mt-2">Date, venue and time will be shared with you on WhatsApp.</p>
+            <a href="#register" className="btn-teal mt-4 inline-flex">Register for the meet</a>
+          </section>
+
+          <section className="mb-10">
+            <h2 className="text-2xl font-bold text-navy-700 mb-1">See how it works</h2>
+            <p className="text-gray-500 mb-4">Pick what you run. It plays through a day, step by step.</p>
+            <MeetStory />
+          </section>
+
+          <section className="mb-10 card">
+            <h2 className="text-2xl font-bold text-navy-700 mb-1">Ready for digital health (ABHA / ABDM)</h2>
+            <p className="text-gray-600">ABHA creation, linking and sharing are built and in testing on the government’s sandbox. Your patients will be able to create or link their ABHA at your desk with their own OTP, and share their details to register by scanning your QR.</p>
+            <p className="text-xs text-gray-400 mt-2">Testing is in progress. We will tell you here and at the meet when it moves forward.</p>
+          </section>
+
+          <section className="mb-10">
+            <h2 className="text-2xl font-bold text-navy-700 mb-3">What you get</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              {[
+                ['Fill my clinic', 'A page and QR poster of your own, WhatsApp booking, and reminders that bring patients back.'],
+                ['Run it without paperwork', 'Queue, prescriptions, bills and day-end collection in one place.'],
+                ['Run my small hospital', 'Beds, ward medicines, pharmacy, lab and discharge, joined up.'],
+                ['Work with other labs and hospitals', 'Send tests to a partner lab and keep a clear ledger between you.'],
+              ].map(([t, d]) => (
+                <div key={t} className="card"><b className="text-navy-700">{t}</b><p className="text-gray-600 mt-1">{d}</p></div>
+              ))}
+            </div>
+          </section>
+        </div>
+
+        <form id="register" onSubmit={submit} className="max-w-2xl space-y-5 scroll-mt-4" noValidate>
           <div>
-            <h1 className="text-3xl font-bold text-navy-700">Doctors’ meet</h1>
+            <h2 className="text-3xl font-bold text-navy-700">Register for the meet</h2>
             <p className="text-gray-500 mt-1">Register in two minutes and tell us how your clinic runs today. We will prepare your own clinic page and QR poster before you leave.</p>
           </div>
 
@@ -256,6 +296,8 @@ export default function DoctorsMeet() {
           <button type="submit" disabled={busy} className="btn-teal disabled:opacity-50"><Send className="w-4 h-4" /> {busy ? 'Sending…' : 'Register'}</button>
         </form>
       </PageShell>
+      {/* On a phone the register button stays in reach while they read. */}
+      <a href="#register" className="btn-teal sm:hidden fixed bottom-4 right-4 shadow-lg z-30">Register</a>
       <SiteFooter />
     </div>
   )
