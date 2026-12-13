@@ -34,7 +34,7 @@
 
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { caller } from '../_shared/caller.ts'
-import { checkSession, abdmPublicKey, abhaCall, abhaCallRaw, gatewayCall, abdmJwks, config, isConfigured } from '../_shared/abdm/client.ts'
+import { checkSession, abdmPublicKey, abhaCall, abhaCallRaw, gatewayCall, abdmJwks, jwksSource, config, isConfigured } from '../_shared/abdm/client.ts'
 import { parseShare, buildOnShare, verifyJwt, type Jwk } from '../_shared/abdm/share.ts'
 import { encryptForAbdm } from '../_shared/abdm/crypto.ts'
 import {
@@ -74,6 +74,12 @@ Deno.serve(async (req) => {
   if (body.action === 'ping') {
     const c = config()
     return json({ configured: isConfigured(), gateway: c.gateway, abha: c.abha, cmId: c.cmId, session: await checkSession() })
+  }
+  if (body.action === 'jwks') {
+    try {
+      const keys = (await abdmJwks(true)) as Jwk[]
+      return json({ ok: true, source: jwksSource(), keys: keys.map(k => ({ kid: String(k.kid ?? '').slice(0, 12), kty: k.kty })) })
+    } catch (e) { return json({ ok: false, error: (e as Error).message }) }
   }
   if (body.action === 'certificate') {
     try {
@@ -285,7 +291,7 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
 async function patientShare(req: Request): Promise<Response> {
   const bearer = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
   try {
-    const v = await verifyJwt(bearer, (await abdmJwks()) as Jwk[])
+    const v = await verifyJwt(bearer, (await abdmJwks()) as Jwk[], Date.now(), 'account')
     if (!v.ok) { console.error('abdm share rejected:', v.reason); return json({ error: 'unauthorized' }, 401) }
   } catch (e) { console.error('abdm share: keys unavailable', (e as Error).message); return json({ error: 'unauthorized' }, 401) }
   let body: Record<string, unknown> = {}

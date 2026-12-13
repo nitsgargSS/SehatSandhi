@@ -247,11 +247,11 @@ export async function getCard(d: RawDeps, a: { xToken: string; download: boolean
   const r = await d.raw(a.download ? '/abha/api/v3/profile/account/download-abha-card' : '/abha/api/v3/profile/account/abha-card',
     { headers: { 'X-token': `Bearer ${a.xToken}` } })
   const isFile = /^(image\/|application\/pdf|application\/octet-stream)/i.test(r.contentType)
-  if (r.status === 200 && r.size > 0 && isFile) return { ok: true, contentType: r.contentType.split(';')[0], base64: r.base64 }
+  if ((r.status === 200 || r.status === 202) && r.size > 0 && isFile) return { ok: true, contentType: r.contentType.split(';')[0], base64: r.base64 }
   // An error comes back as JSON: show ABDM's own message.
   let msg = 'The ABHA card is not available'
   try { const j = JSON.parse(atob(r.base64)) as Record<string, unknown>; msg = reason(j, msg) } catch { /* not JSON: keep the generic message */ }
-  return { ok: false, status: r.status === 200 ? 502 : r.status, error: msg }
+  return { ok: false, status: r.status === 200 || r.status === 202 ? 502 : r.status, error: msg }
 }
 
 // ═══ ABHA-address login (VRFY_ABHA_102, VRFY_ABHA_202) ════════════════════════

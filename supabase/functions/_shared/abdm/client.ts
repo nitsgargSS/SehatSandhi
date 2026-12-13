@@ -94,17 +94,33 @@ export async function gatewayCall(path: string, body: unknown) {
   return first.status === 401 ? await go(true) : first
 }
 
-let jwksCache: { keys: unknown[]; at: number } | null = null
-/** ABDM's public signing keys, cached for an hour. ABDM_JWKS_URL overrides the default location. */
-export async function abdmJwks(): Promise<unknown[]> {
-  if (jwksCache && Date.now() - jwksCache.at < 3_600_000) return jwksCache.keys
-  const url = env('ABDM_JWKS_URL') || `${config().gateway}/gateway/v0.5/certs`
-  const res = await fetch(url)
-  const j = await res.json().catch(() => ({}))
-  if (!res.ok || !Array.isArray(j?.keys)) throw new Error(`ABDM keys not available (HTTP ${res.status})`)
-  jwksCache = { keys: j.keys, at: Date.now() }
-  return jwksCache.keys
+let jwksCache: { keys: unknown[]; at: number; source: string } | null = null
+/**
+ * ABDM's public signing keys, cached for an hour. CARE's ABDM plugin (ABDM's own reference
+ * implementation) reads <gateway>/gateway/v3/certs with the standard headers; that address answers
+ * 401 without a session and 404 on the bare host, so we try it WITH our session token first and fall
+ * back to the public v0.5 address (which serves the same RS256 key). ABDM_JWKS_URL overrides both.
+ */
+export async function abdmJwks(force = false): Promise<unknown[]> {
+  if (!force && jwksCache && Date.now() - jwksCache.at < 3_600_000) return jwksCache.keys
+  const c = config()
+  const tries: { url: string; auth: boolean }[] = env('ABDM_JWKS_URL')
+    ? [{ url: env('ABDM_JWKS_URL'), auth: false }]
+    : [{ url: `${c.gateway}/api/hiecm/gateway/v3/certs`, auth: true }, { url: `${c.gateway}/gateway/v0.5/certs`, auth: false }]
+  let last = 'no source'
+  for (const t of tries) {
+    try {
+      const headers: Record<string, string> = { ...baseHeaders(), 'X-CM-ID': c.cmId }
+      if (t.auth) headers.Authorization = `Bearer ${await token()}`
+      const res = await fetch(t.url, { headers })
+      const j = await res.json().catch(() => ({}))
+      if (res.ok && Array.isArray(j?.keys) && j.keys.length) { jwksCache = { keys: j.keys, at: Date.now(), source: new URL(t.url).pathname }; return jwksCache.keys }
+      last = `HTTP ${res.status} at ${new URL(t.url).pathname}`
+    } catch (e) { last = String((e as Error).message ?? e).slice(0, 80) }
+  }
+  throw new Error(`ABDM keys not available (${last})`)
 }
+export const jwksSource = () => jwksCache?.source ?? null
 
 /** A call whose answer is a FILE (the ABHA card): returns the bytes as base64 and the content type. Retries once on 401. */
 export async function abhaCallRaw(path: string, init: { headers?: Record<string, string> } = {}) {

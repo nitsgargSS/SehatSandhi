@@ -34,4 +34,7 @@ ok('jwt: signed by another key fails', !(await verifyJwt(await sign({ exp: now /
 ok('jwt: alg none / HS256 fails', !(await verifyJwt(await sign({ exp: now / 1000 + 600 }, { alg: 'none', kid: 'k1' }), [jwk], now)).ok)
 ok('jwt: tampered payload fails', !(await verifyJwt((await sign({ exp: now / 1000 + 600 })).replace(/^([^.]+)\.[^.]+/, (m, h) => `${h}.${b64u(JSON.stringify({ exp: now / 1000 + 99999 }))}`), [jwk], now)).ok)
 ok('jwt: garbage fails', !(await verifyJwt('abc', [jwk], now)).ok && !(await verifyJwt('', [jwk], now)).ok)
+ok('jwt: audience "account" accepted', (await verifyJwt(await sign({ exp: now / 1000 + 600, aud: 'account' }), [jwk], now, 'account')).ok)
+ok('jwt: a token for another audience is refused', !(await verifyJwt(await sign({ exp: now / 1000 + 600, aud: 'someone-else' }), [jwk], now, 'account')).ok)
+ok('jwt: audience may be a list', (await verifyJwt(await sign({ exp: now / 1000 + 600, aud: ['x', 'account'] }), [jwk], now, 'account')).ok)
 console.log(bad ? `\n${bad} FAILED` : '\nAll good.'); process.exit(bad ? 1 : 0)

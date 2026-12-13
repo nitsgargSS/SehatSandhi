@@ -36,7 +36,7 @@ export function buildOnShare(requestId: string, s: { abhaAddress: string; counte
 export interface Jwk { kid?: string; kty: string; n: string; e: string }
 const b64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), c => c.charCodeAt(0))
 
-export async function verifyJwt(token: string, keys: Jwk[], nowMs = Date.now()): Promise<{ ok: true } | { ok: false; reason: string }> {
+export async function verifyJwt(token: string, keys: Jwk[], nowMs = Date.now(), audience?: string): Promise<{ ok: true } | { ok: false; reason: string }> {
   const parts = token.split('.')
   if (parts.length !== 3) return { ok: false, reason: 'not a JWT' }
   let head: Record<string, unknown>, claims: Record<string, unknown>
@@ -49,5 +49,11 @@ export async function verifyJwt(token: string, keys: Jwk[], nowMs = Date.now()):
   if (!valid) return { ok: false, reason: 'bad signature' }
   const exp = Number(claims.exp)
   if (!(exp > 0) || exp * 1000 < nowMs - 60_000) return { ok: false, reason: 'expired' }
+  // CARE (ABDM's reference implementation) accepts only tokens whose audience is "account".
+  if (audience) {
+    const aud = claims.aud
+    const list = Array.isArray(aud) ? aud : [aud]
+    if (!list.includes(audience)) return { ok: false, reason: 'audience' }
+  }
   return { ok: true }
 }

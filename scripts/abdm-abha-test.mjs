@@ -158,5 +158,7 @@ cm = await createMobileVerify(mk(() => ({ status: 200, body: { authResult: 'succ
 ok('communication mobile: verify goes to enrollment/auth/byAbdm', cm.ok && SEEN[0].path === '/abha/api/v3/enrollment/auth/byAbdm' && SEEN[0].init.body.authData.otp.txnId === 'TC')
 cm = await createMobileVerify(mk(() => ({ status: 400, body: { error: { code: 'ABDM-1039', message: 'Invalid OTP' } } })), { txnId: 'TC', otp: '000000' })
 ok('communication mobile: a wrong OTP shows ABDM\'s message and does not pass', !cm.ok && cm.error === 'Invalid OTP')
+cd = await getCard(raw({ status: 202, contentType: 'image/png', base64: 'iVBORw0KGgo=', size: 8 }), { xToken: 'XTOK', download: false })
+ok('card: ABDM answering 202 with an image is accepted (CARE requires 202)', cd.ok && cd.contentType === 'image/png')
 console.log(bad ? `\n${bad} FAILED` : '\nAll good.')
 process.exit(bad ? 1 : 0)
