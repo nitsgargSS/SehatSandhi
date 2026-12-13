@@ -2882,6 +2882,19 @@ if (!skip()) {
     const hits = []
     for (let i = 0; i < 4; i++) hits.push((await db.query(`select sehat_rate_hit('test:rl', 3, 60) ok`)).rows[0].ok)
     expectTrue('the rate limiter allows the limit and then refuses', hits[0] && hits[1] && hits[2] && !hits[3], JSON.stringify(hits))
+    // 0367 — the doctors' meet registrations are private to admins.
+    await db.query(`insert into event_leads (event, name, phone, consent) values ('test-meet', 'Test Doctor', '919000000777', true)`)
+    expectEq('an anonymous visitor cannot read the meet registrations', (await anon(`select name from event_leads limit 1`)).ok, false)
+    await fails('a signed-in clinic owner cannot read the meet registrations', owner.auth_uid, `select name from event_leads limit 1`)
+    await fails('a clinic owner cannot call the admin list', owner.auth_uid, `select * from sehat_admin_event_leads('test-meet')`)
+    await fails('a clinic owner cannot change a registration status', owner.auth_uid, `select sehat_admin_event_lead_update(gen_random_uuid(), 'contacted', null)`)
+    await db.query(`set local role authenticated`); await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.admin, role: 'authenticated', email: emails.admin })])
+    const list = (await db.query(`select name from sehat_admin_event_leads('test-meet')`)).rows
+    await back()
+    expectTrue('an admin sees the registrations through the admin list', list.some(r => r.name === 'Test Doctor'), JSON.stringify(list))
+    await db.query('savepoint dup'); let dupFailed = false
+    try { await db.query(`insert into event_leads (event, name, phone, consent) values ('test-meet', 'Same Phone', '919000000777', true)`) } catch { dupFailed = true } finally { await db.query('rollback to savepoint dup') }
+    expectEq('one mobile number is one registration per event', dupFailed, true)
     const dup = await db.query(`select 1 from pg_indexes where indexname = 'payments_razorpay_payment_id_uq'`)
     expectEq('a Razorpay payment id can belong to one payment row only', dup.rowCount, 1)
   })

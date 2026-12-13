@@ -1,0 +1,99 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { supabase } from '../../lib/supabase'
+
+// 0367: the doctors' meet registrations and survey answers. Admin only (the table is not readable
+// any other way). Set a status as you work through them; notes are for the team.
+
+type Lead = {
+  id: string; created_at: string; name: string; phone: string; email: string | null; speciality: string | null
+  clinic_name: string | null; city: string | null; doctors: number | null; staff: number | null; beds: number | null
+  current_system: string | null; system_name: string | null; years_using: number | null
+  rate_ease: number | null; rate_speed: number | null; rate_support: number | null; rate_price: number | null
+  gaps: string[]; gaps_other: string | null; wishes: string | null; interests: string[]; question: string | null
+  status: string; notes: string | null
+}
+const STATUSES: [string, string][] = [
+  ['new', 'New'], ['contacted', 'Contacted'], ['demo_booked', 'Demo booked'], ['setup_ready', 'Setup ready'], ['trial_started', 'Trial started'], ['not_interested', 'Not interested'],
+]
+const GAP_LABEL: Record<string, string> = { queue: 'Queue', billing: 'Billing', records: 'Records', followup: 'Follow-ups', pharmacy: 'Pharmacy', lab: 'Lab', reach: 'Reaching patients', abha: 'ABHA', reports: 'Reports', staff: 'Staff' }
+const INT_LABEL: Record<string, string> = { demo: 'Demo', free_month: 'Free month', setup_for_me: 'Set up for me', quote: 'Price', abha_updates: 'ABHA updates' }
+
+// A cell starting = + - @ would run as a formula in a spreadsheet: mark it as text.
+const csvCell = (v: unknown) => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = `'${t}`; return `"${t.replace(/"/g, '""')}"` }
+
+export default function EventLeadsPanel() {
+  const [rows, setRows] = useState<Lead[]>([])
+  const [err, setErr] = useState('')
+  const [q, setQ] = useState('')
+  const [status, setStatus] = useState('')
+  const [open, setOpen] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc('sehat_admin_event_leads', { p_event: 'doctors-meet' })
+    if (error) { setErr(error.message); return }
+    setErr(''); setRows((data ?? []) as Lead[])
+  }, [])
+  useEffect(() => { void load() }, [load])
+
+  const shown = useMemo(() => rows.filter(r =>
+    (!status || r.status === status) &&
+    (!q.trim() || [r.name, r.phone, r.clinic_name, r.city, r.speciality].some(x => (x ?? '').toLowerCase().includes(q.trim().toLowerCase())))), [rows, q, status])
+
+  const update = async (id: string, st: string, notes?: string) => {
+    const { error } = await supabase.rpc('sehat_admin_event_lead_update', { p_id: id, p_status: st, p_notes: notes ?? null })
+    if (error) { setErr(error.message); return }
+    await load()
+  }
+  const exportCsv = () => {
+    const head = ['Registered', 'Name', 'Mobile', 'Email', 'Speciality', 'Clinic', 'City', 'Doctors', 'Staff', 'Beds', 'Uses', 'Software', 'Years', 'Ease', 'Speed', 'Support', 'Price', 'Gaps', 'Other gap', 'Wishes', 'Wants', 'Question', 'Status', 'Notes']
+    const lines = [head.map(csvCell).join(',')].concat(shown.map(r => [r.created_at.slice(0, 16).replace('T', ' '), r.name, `+${r.phone}`, r.email, r.speciality, r.clinic_name, r.city, r.doctors, r.staff, r.beds,
+      r.current_system, r.system_name, r.years_using, r.rate_ease, r.rate_speed, r.rate_support, r.rate_price, r.gaps.join('; '), r.gaps_other, r.wishes, r.interests.join('; '), r.question, r.status, r.notes].map(csvCell).join(',')))
+    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
+    const a = document.createElement('a'); a.href = url; a.download = 'doctors-meet-registrations.csv'; a.click(); URL.revokeObjectURL(url)
+  }
+
+  const count = (s: string) => rows.filter(r => r.status === s).length
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2 items-center text-sm">
+        <b>{rows.length} registered</b>
+        <span className="text-gray-500">· {count('new')} new · {rows.filter(r => r.interests.includes('demo')).length} want a demo · {rows.filter(r => r.interests.includes('setup_for_me')).length} want a setup · {rows.filter(r => r.question).length} asked a question</span>
+        <span className="flex-1" />
+        <input className="input-field max-w-xs" placeholder="Search name, mobile, clinic, city" value={q} onChange={e => setQ(e.target.value)} />
+        <select className="input-field w-auto" value={status} onChange={e => setStatus(e.target.value)}>
+          <option value="">All</option>{STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+        <button className="btn-teal text-sm py-2 px-3" onClick={exportCsv} disabled={!shown.length}>Download CSV</button>
+      </div>
+      {err && <p className="text-sm text-red-600">{err}</p>}
+      <div className="space-y-2">
+        {shown.map(r => (
+          <div key={r.id} className="card !p-3">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 items-center text-sm cursor-pointer" onClick={() => setOpen(open === r.id ? null : r.id)}>
+              <b>{r.name}</b><span>+{r.phone}</span>
+              <span className="text-gray-500">{[r.speciality, r.clinic_name, r.city].filter(Boolean).join(' · ')}</span>
+              <span className="flex-1" />
+              {r.question && <span title="Asked a question">❓</span>}
+              <select className="input-field w-auto py-1" value={r.status} onClick={e => e.stopPropagation()} onChange={e => update(r.id, e.target.value)}>
+                {STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </div>
+            {open === r.id && (
+              <div className="mt-3 text-sm space-y-1 text-gray-700">
+                <div>Doctors {r.doctors ?? '—'} · Staff {r.staff ?? '—'} · Beds {r.beds ?? '—'}{r.email ? ` · ${r.email}` : ''}</div>
+                <div>Uses: <b>{r.current_system ?? '—'}</b>{r.system_name ? ` (${r.system_name}${r.years_using != null ? `, ${r.years_using}y` : ''})` : ''}
+                  {r.rate_ease != null || r.rate_speed != null || r.rate_support != null || r.rate_price != null ? ` · ease ${r.rate_ease ?? '–'}, speed ${r.rate_speed ?? '–'}, support ${r.rate_support ?? '–'}, price ${r.rate_price ?? '–'}` : ''}</div>
+                <div>Gaps: {r.gaps.map(g => GAP_LABEL[g] ?? g).join(', ') || '—'}{r.gaps_other ? `, ${r.gaps_other}` : ''}</div>
+                {r.wishes && <div>Wants to change: {r.wishes}</div>}
+                <div>Interested in: {r.interests.map(i => INT_LABEL[i] ?? i).join(', ') || '—'}</div>
+                {r.question && <div className="bg-amber-50 rounded p-2">Question: {r.question}</div>}
+                <textarea className="input-field" rows={2} placeholder="Team notes" defaultValue={r.notes ?? ''} onBlur={e => { if ((e.target.value || '') !== (r.notes ?? '')) void update(r.id, r.status, e.target.value) }} />
+              </div>
+            )}
+          </div>
+        ))}
+        {!shown.length && <p className="text-sm text-gray-500">No registrations yet.</p>}
+      </div>
+    </div>
+  )
+}
