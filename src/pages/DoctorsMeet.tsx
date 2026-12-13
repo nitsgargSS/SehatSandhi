@@ -30,12 +30,22 @@ const INTERESTS: [string, string][] = [
   ['quote', 'Send me the price'],
   ['abha_updates', 'Keep me updated on ABHA'],
 ]
+const CHANNELS: [string, string][] = [
+  ['website', 'Our own website'],
+  ['google', 'Google Business Profile (Maps)'],
+  ['social', 'Facebook / Instagram'],
+  ['whatsapp', 'WhatsApp messages to patients'],
+  ['listing', 'Listings (Practo, Justdial and similar)'],
+  ['ads', 'Paid ads'],
+  ['none', 'None of these'],
+]
 const RATE = ['1', '2', '3', '4', '5']
 
 type F = {
   name: string; phone: string; email: string; speciality: string; clinic_name: string; city: string
   doctors: string; staff: string; beds: string
-  current_system: '' | 'none' | 'paper' | 'software'; system_name: string; years_using: string
+  current_system: '' | 'none' | 'paper' | 'software' | 'partial' | 'other'; system_name: string; years_using: string
+  marketing_channels: string[]; marketing_tool: string; marketing_wish: string
   rate_ease: string; rate_speed: string; rate_support: string; rate_price: string
   gaps: string[]; gaps_other: string; wishes: string; interests: string[]; question: string
   consent: boolean; website: string
@@ -44,6 +54,7 @@ const empty: F = {
   name: '', phone: '', email: '', speciality: '', clinic_name: '', city: '', doctors: '', staff: '', beds: '',
   current_system: '', system_name: '', years_using: '', rate_ease: '', rate_speed: '', rate_support: '', rate_price: '',
   gaps: [], gaps_other: '', wishes: '', interests: [], question: '', consent: false, website: '',
+  marketing_channels: [], marketing_tool: '', marketing_wish: '',
 }
 
 export default function DoctorsMeet() {
@@ -59,7 +70,7 @@ export default function DoctorsMeet() {
   }, [])
 
   const set = <K extends keyof F>(k: K, v: F[K]) => setF(x => ({ ...x, [k]: v }))
-  const toggle = (k: 'gaps' | 'interests', v: string) => setF(x => ({ ...x, [k]: x[k].includes(v) ? x[k].filter(y => y !== v) : [...x[k], v] }))
+  const toggle = (k: 'gaps' | 'interests' | 'marketing_channels', v: string) => setF(x => ({ ...x, [k]: x[k].includes(v) ? x[k].filter(y => y !== v) : [...x[k], v] }))
   const text = (k: keyof F) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => set(k, e.target.value as never)
 
   const submit = async (e: React.FormEvent) => {
@@ -156,15 +167,17 @@ export default function DoctorsMeet() {
                 <option value="">—</option>
                 <option value="none">Nothing yet</option>
                 <option value="paper">Paper registers</option>
-                <option value="software">Software</option>
+                <option value="software">Software for everything</option>
+                <option value="partial">Software for some work, paper for the rest</option>
+                <option value="other">Something else</option>
               </select></label>
-            {f.current_system === 'software' && (
+            {['software', 'partial', 'other'].includes(f.current_system) && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="block"><span className={label}>Which one?</span><input className="input-field" value={f.system_name} onChange={text('system_name')} maxLength={80} /></label>
-                <label className="block"><span className={label}>For how many years?</span><input className="input-field" inputMode="numeric" value={f.years_using} onChange={text('years_using')} maxLength={2} /></label>
+                <label className="block"><span className={label}>{f.current_system === 'other' ? 'What do you use?' : 'Which software?'}</span><input className="input-field" value={f.system_name} onChange={text('system_name')} maxLength={80} /></label>
+                <label className="block"><span className={label}>For how many years? (optional)</span><input className="input-field" inputMode="numeric" value={f.years_using} onChange={text('years_using')} maxLength={2} /></label>
               </div>
             )}
-            {f.current_system === 'software' && (
+            {['software', 'partial'].includes(f.current_system) && (
               <div className="space-y-2">
                 <p className="text-xs text-gray-500">Rate it from 1 (poor) to 5 (excellent)</p>
                 {stars('rate_ease', 'Easy to use')}
@@ -187,7 +200,23 @@ export default function DoctorsMeet() {
           </section>
 
           <section className="card space-y-3">
-            <h2 className="font-bold text-navy-700">3. Next step</h2>
+            <h2 className="font-bold text-navy-700">3. Online marketing</h2>
+            <div>
+              <span className={label}>Which of these do you use today to reach patients? Tick all</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {CHANNELS.map(([k, l]) => (
+                  <label key={k} className="flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" className="mt-1" checked={f.marketing_channels.includes(k)} onChange={() => toggle('marketing_channels', k)} />{l}</label>
+                ))}
+              </div>
+            </div>
+            <label className="block"><span className={label}>Any automated marketing tool you use? Name it (optional)</span>
+              <input className="input-field" value={f.marketing_tool} onChange={text('marketing_tool')} maxLength={120} placeholder="e.g. a posting tool, a messaging tool, an agency" /></label>
+            <label className="block"><span className={label}>How would you like to improve your online marketing? A few words (optional)</span>
+              <textarea className="input-field" rows={2} value={f.marketing_wish} onChange={text('marketing_wish')} maxLength={600} /></label>
+          </section>
+
+          <section className="card space-y-3">
+            <h2 className="font-bold text-navy-700">4. Next step</h2>
             <div className="space-y-2">
               {INTERESTS.map(([k, l]) => (
                 <label key={k} className="flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" className="mt-1" checked={f.interests.includes(k)} onChange={() => toggle('interests', k)} />{l}</label>

@@ -10,12 +10,14 @@ type Lead = {
   current_system: string | null; system_name: string | null; years_using: number | null
   rate_ease: number | null; rate_speed: number | null; rate_support: number | null; rate_price: number | null
   gaps: string[]; gaps_other: string | null; wishes: string | null; interests: string[]; question: string | null
+  marketing_channels: string[]; marketing_tool: string | null; marketing_wish: string | null
   status: string; notes: string | null
 }
 const STATUSES: [string, string][] = [
   ['new', 'New'], ['contacted', 'Contacted'], ['demo_booked', 'Demo booked'], ['setup_ready', 'Setup ready'], ['trial_started', 'Trial started'], ['not_interested', 'Not interested'],
 ]
 const GAP_LABEL: Record<string, string> = { queue: 'Queue', billing: 'Billing', records: 'Records', followup: 'Follow-ups', pharmacy: 'Pharmacy', lab: 'Lab', reach: 'Reaching patients', abha: 'ABHA', reports: 'Reports', staff: 'Staff' }
+const CH_LABEL: Record<string, string> = { website: 'Own website', google: 'Google profile', social: 'Facebook/Instagram', whatsapp: 'WhatsApp', listing: 'Listings', ads: 'Paid ads', none: 'None' }
 const INT_LABEL: Record<string, string> = { demo: 'Demo', free_month: 'Free month', setup_for_me: 'Set up for me', quote: 'Price', abha_updates: 'ABHA updates' }
 
 // A cell starting = + - @ would run as a formula in a spreadsheet: mark it as text.
@@ -45,9 +47,9 @@ export default function EventLeadsPanel() {
     await load()
   }
   const exportCsv = () => {
-    const head = ['Registered', 'Name', 'Mobile', 'Email', 'Speciality', 'Clinic', 'City', 'Doctors', 'Staff', 'Beds', 'Uses', 'Software', 'Years', 'Ease', 'Speed', 'Support', 'Price', 'Gaps', 'Other gap', 'Wishes', 'Wants', 'Question', 'Status', 'Notes']
+    const head = ['Registered', 'Name', 'Mobile', 'Email', 'Speciality', 'Clinic', 'City', 'Doctors', 'Staff', 'Beds', 'Uses', 'Software', 'Years', 'Ease', 'Speed', 'Support', 'Price', 'Gaps', 'Other gap', 'Wishes', 'Marketing channels', 'Marketing tool', 'Marketing wish', 'Wants', 'Question', 'Status', 'Notes']
     const lines = [head.map(csvCell).join(',')].concat(shown.map(r => [r.created_at.slice(0, 16).replace('T', ' '), r.name, `+${r.phone}`, r.email, r.speciality, r.clinic_name, r.city, r.doctors, r.staff, r.beds,
-      r.current_system, r.system_name, r.years_using, r.rate_ease, r.rate_speed, r.rate_support, r.rate_price, r.gaps.join('; '), r.gaps_other, r.wishes, r.interests.join('; '), r.question, r.status, r.notes].map(csvCell).join(',')))
+      r.current_system, r.system_name, r.years_using, r.rate_ease, r.rate_speed, r.rate_support, r.rate_price, r.gaps.join('; '), r.gaps_other, r.wishes, r.marketing_channels.join('; '), r.marketing_tool, r.marketing_wish, r.interests.join('; '), r.question, r.status, r.notes].map(csvCell).join(',')))
     const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
     const a = document.createElement('a'); a.href = url; a.download = 'doctors-meet-registrations.csv'; a.click(); URL.revokeObjectURL(url)
   }
@@ -85,6 +87,8 @@ export default function EventLeadsPanel() {
                   {r.rate_ease != null || r.rate_speed != null || r.rate_support != null || r.rate_price != null ? ` · ease ${r.rate_ease ?? '–'}, speed ${r.rate_speed ?? '–'}, support ${r.rate_support ?? '–'}, price ${r.rate_price ?? '–'}` : ''}</div>
                 <div>Gaps: {r.gaps.map(g => GAP_LABEL[g] ?? g).join(', ') || '—'}{r.gaps_other ? `, ${r.gaps_other}` : ''}</div>
                 {r.wishes && <div>Wants to change: {r.wishes}</div>}
+                <div>Marketing today: {r.marketing_channels.map(c => CH_LABEL[c] ?? c).join(', ') || '—'}{r.marketing_tool ? ` · tool: ${r.marketing_tool}` : ''}</div>
+                {r.marketing_wish && <div>Wants to improve marketing: {r.marketing_wish}</div>}
                 <div>Interested in: {r.interests.map(i => INT_LABEL[i] ?? i).join(', ') || '—'}</div>
                 {r.question && <div className="bg-amber-50 rounded p-2">Question: {r.question}</div>}
                 <textarea className="input-field" rows={2} placeholder="Team notes" defaultValue={r.notes ?? ''} onBlur={e => { if ((e.target.value || '') !== (r.notes ?? '')) void update(r.id, r.status, e.target.value) }} />

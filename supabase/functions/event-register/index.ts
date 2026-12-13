@@ -9,7 +9,7 @@
 //
 // POST { event?, name, phone, email?, speciality?, clinic_name?, city?, doctors?, staff?, beds?,
 //        current_system?, system_name?, years_using?, rate_ease|speed|support|price?, gaps?[],
-//        gaps_other?, wishes?, interests?[], question?, consent: true, lang?, website? (honeypot) }
+//        gaps_other?, wishes?, marketing_channels?[], marketing_tool?, marketing_wish?, interests?[], question?, consent: true, lang?, website? (honeypot) }
 //   → { ok: true }  |  { ok: false, error }
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
@@ -18,6 +18,8 @@ import { clientIp } from '../_shared/clientIp.ts'
 
 const GAPS = ['queue', 'billing', 'records', 'followup', 'pharmacy', 'lab', 'reach', 'abha', 'reports', 'staff', 'other']
 const INTERESTS = ['demo', 'free_month', 'quote', 'abha_updates', 'setup_for_me']
+const CHANNELS = ['website', 'google', 'social', 'whatsapp', 'listing', 'ads', 'none']
+const SYSTEMS = ['none', 'paper', 'software', 'partial', 'other']
 const EVENTS = new Set(['doctors-meet'])
 
 const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
@@ -71,13 +73,16 @@ Deno.serve(async (req) => {
     clinic_name: clean(b.clinic_name, 120) || null,
     city: clean(b.city, 80) || null,
     doctors: int(b.doctors, 0, 500), staff: int(b.staff, 0, 5000), beds: int(b.beds, 0, 5000),
-    current_system: ['none', 'paper', 'software'].includes(sys) ? sys : null,
+    current_system: SYSTEMS.includes(sys) ? sys : null,
     system_name: clean(b.system_name, 80) || null,
     years_using: int(b.years_using, 0, 60),
     rate_ease: int(b.rate_ease, 1, 5), rate_speed: int(b.rate_speed, 1, 5),
     rate_support: int(b.rate_support, 1, 5), rate_price: int(b.rate_price, 1, 5),
     gaps: pick(b.gaps, GAPS), gaps_other: clean(b.gaps_other, 200) || null,
     wishes: longText(b.wishes, 1500) || null,
+    marketing_channels: pick(b.marketing_channels, CHANNELS),
+    marketing_tool: clean(b.marketing_tool, 120) || null,
+    marketing_wish: longText(b.marketing_wish, 600) || null,
     interests: pick(b.interests, INTERESTS),
     question: longText(b.question, 1500) || null,
     consent: true,
