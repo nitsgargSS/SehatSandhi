@@ -31,7 +31,9 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
   const [txnId, setTxnId] = useState('')
   const [message, setMessage] = useState('')
   const [otp, setOtp] = useState('')
-  const [mobile, setMobile] = useState('')
+  // Prefilled with the patient's registered mobile, as ABDM's reference (CARE) does. If it is not the
+  // Aadhaar-linked one, an extra OTP proves it (NHA CRT_ABHA_109); staff can clear it to use the Aadhaar one.
+  const [mobile, setMobile] = useState(() => { const d = (patientPhone ?? '').replace(/\D/g, '').slice(-10); return /^[6-9][0-9]{9}$/.test(d) ? d : '' })
   const [resends, setResends] = useState(0)
   const [wait, setWait] = useState(0)
   const [profile, setProfile] = useState<AbhaProfile | null>(null)
@@ -138,7 +140,7 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
         <input style={{ ...input, display: 'block', marginTop: 4, width: 200 }} inputMode="numeric" maxLength={10} placeholder={patientPhone ? `e.g. ${patientPhone}` : '10 digits'}
           value={mobile} onChange={e => setMobile(e.target.value.replace(/\D/g, ''))} aria-label="Mobile number" />
       </label>
-      <div style={{ fontSize: 12, color: BIZ.muted }}>Leave it blank to use the mobile linked with the Aadhaar. A different number gets its own OTP.</div>
+      <div style={{ fontSize: 12, color: BIZ.muted }}>Filled in from the patient's record. Clear it to use the mobile linked with the Aadhaar. If it differs from the Aadhaar-linked mobile, one more OTP is needed.</div>
       {!mobileOk && <div style={{ fontSize: 13, color: '#b3261e' }}>Mobile number is not valid</div>}
       {errBox}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
