@@ -139,16 +139,16 @@ export function Mock({ kind }: { kind: MockKind }) {
       <Box><b>Patient scans your counter QR</b><div style={{ color: MUTED }}>Name, ABHA and mobile reach the desk</div></Box>
       <Row a="Priya S." c={<Pill tone="green">Registered</Pill>} />
       <div style={{ marginTop: 8, color: MUTED }}>No form to fill at the desk.</div></Phone>)
-    case 'places': return (<Phone title="My schedule · Dr. Mehta">
-      <Box><b>City Hospital</b><div style={{ color: MUTED }}>Mon · Tue · Wed &nbsp; 10 am – 1 pm</div><div style={{ color: MUTED }}>Up to 12 patients per hour</div></Box>
-      <Box><b>Mehta Clinic</b><div style={{ color: MUTED }}>Thu · Fri &nbsp; 5 pm – 8 pm</div><div style={{ color: MUTED }}>Up to 6 patients per hour</div></Box>
-      <Box><b>Radaur Branch</b><div style={{ color: MUTED }}>Sat &nbsp; 10 am – 2 pm</div></Box>
-      <Btn>Add a place or change hours</Btn></Phone>)
+    case 'places': return (<Phone title="Schedule · Dr. Mehta">
+      <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}><Pill tone="teal">City Hospital</Pill><Pill tone="gray">Mehta Clinic</Pill></div>
+      <Box><b>Tuesday</b><div style={{ color: MUTED }}>10 am – 1 pm · 60-minute windows</div><div style={{ color: MUTED }}>Up to 12 patients per window</div></Box>
+      <Box><b>Fee here</b><div style={{ color: MUTED }}>₹800 (set separately for each place)</div></Box>
+      <Btn>Save hours for City Hospital</Btn></Phone>)
     case 'placebook': return (<Phone title="Book · Dr. Mehta">
       <H>Choose a day</H>
       <Row a="Tue · City Hospital" b="10 am – 1 pm" c={<Pill tone="green">Open</Pill>} />
       <Row a="Thu · Mehta Clinic" b="5 pm – 8 pm" c={<Pill tone="green">Open</Pill>} />
-      <Row a="Sat · Radaur Branch" b="10 am – 2 pm" c={<Pill tone="amber">Few left</Pill>} />
+      <Row a="Tue at Mehta Clinic" b="not offered" c={<Pill tone="gray">Closed</Pill>} />
       <div style={{ marginTop: 8, color: MUTED }}>The patient is told which building to go to.</div></Phone>)
   }
 }

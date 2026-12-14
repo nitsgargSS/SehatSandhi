@@ -18,9 +18,9 @@ export const PATHS: Path[] = [
     { title: 'They come back', text: 'A follow-up reminder on WhatsApp, when you advise a review visit (with the WhatsApp add-on).', kind: 'remind' },
   ] },
   { id: 'places', label: 'Several places', hint: 'One doctor, many places. Patients book the right place and time.', steps: [
-    { title: 'Set your places and hours', text: 'List each hospital, clinic or branch with the days and hours you sit there, and how many patients per hour.', kind: 'places' },
-    { title: 'Patients book by place and time', text: 'They see only the days you are at each place, and are told which building to go to.', kind: 'placebook' },
-    { title: 'Your day is clear', text: 'Today’s patients and queue are for the place you are sitting at.', kind: 'queue' },
+    { title: 'Set hours place by place', text: 'For each hospital or clinic you sit at: your days, hours, patients per window, and your fee there.', kind: 'places' },
+    { title: 'Patients book by place and time', text: 'At each place they are offered only the days and hours you set for it, and are told which building to go to.', kind: 'placebook' },
+    { title: 'Never in two places at once', text: 'When a patient books you at one place, that time is withdrawn at your other places, so a clash cannot happen.', kind: 'queue' },
   ] },
   { id: 'hospital', label: 'Small hospital', hint: 'Beds, ward medicines, pharmacy, lab, discharge.', steps: [
     { title: 'Beds at a glance', text: 'Which beds are free, who is admitted where.', kind: 'beds' },

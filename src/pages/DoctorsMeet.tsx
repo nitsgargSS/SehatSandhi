@@ -167,7 +167,7 @@ export default function DoctorsMeet() {
                 ['Fill my clinic', 'A page and QR poster of your own, WhatsApp booking, and reminders that bring patients back.'],
                 ['Run it without paperwork', 'Queue, prescriptions, bills and day-end collection in one place.'],
                 ['Run my small hospital', 'Beds, ward medicines, pharmacy, lab and discharge, joined up.'],
-                ['Practise at several places', 'Sit at more than one hospital or clinic? Set your days and hours for each place, and patients book the right place and time.'],
+                ['Practise at several places', 'Sit at more than one hospital or clinic? Set your days, hours and fee for each place. Patients book the right place and time, and you are never double-booked across places.'],
                 ['Speak your patients’ language', 'The WhatsApp assistant works in Hindi, with English alongside, for patients who prefer Hindi.'],
                 ['Work with other labs and hospitals', 'Send tests to a partner lab and keep a clear ledger between you.'],
               ].map(([t, d]) => (
