@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CheckCircle2, MessageCircle, Send } from 'lucide-react'
 import { activeConfig } from '../lib/env'
 import SiteHeader, { PageShell } from '../components/SiteHeader'
@@ -6,9 +6,7 @@ import SiteFooter from '../components/SiteFooter'
 import { phoneProblem } from '../lib/credentials'
 import PhoneError from '../components/PhoneError'
 import { CALL_NUMBER } from '../types'
-import SolutionsView from './meet/SolutionsView'
 import { SOLUTIONS } from './meet/solutions'
-import { DEFAULT_PROFILE, type MockProfile } from './meet/Mocks'
 
 // The doctors' meet: registration plus a three-minute survey, in English.
 // Posts to the event-register edge function (0367). Not for search engines: it is shared by QR and
@@ -54,13 +52,6 @@ export default function DoctorsMeet() {
   const q = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search)
   const [f, setF] = useState<F>({ ...empty, name: (q.get('name') ?? '').slice(0, 100), phone: (q.get('phone') ?? '').slice(0, 15) })
   const source = (q.get('ref') ?? '').slice(0, 40)
-  // The walkthrough is drawn with the doctor's own name and clinic once they have typed them, 
-  const profile: MockProfile = useMemo(() => {
-    const n = f.name.trim().replace(/^dr\.?\s+/i, '')
-    if (n.length < 2) return DEFAULT_PROFILE
-    const doctor = `Dr. ${n}`
-    return { doctor, clinic: f.clinic_name.trim() || `${doctor}’s Clinic`, where: [f.speciality.trim(), f.city.trim()].filter(Boolean).join(' · ') || DEFAULT_PROFILE.where }
-  }, [f.name, f.clinic_name, f.speciality, f.city])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [done, setDone] = useState(false)
@@ -120,9 +111,6 @@ export default function DoctorsMeet() {
             <p className="mt-3 text-sm"><a className="text-teal-700 underline" href="/meet/ask">Or send us a question for the event</a></p>
             <p className="text-xs text-gray-400 mt-4">You can fill this form again with the same mobile number to change an answer.</p>
           </div>
-          <div className="max-w-4xl mt-10">
-            <SolutionsView profile={profile} gaps={f.gaps} onOpenTab={() => undefined} hasTab={() => false} />
-          </div>
         </PageShell>
         <SiteFooter />
       </div>
@@ -148,15 +136,11 @@ export default function DoctorsMeet() {
         <div className="max-w-4xl">
           <section className="mb-10">
             <h1 className="text-3xl sm:text-4xl font-bold text-navy-700">Your clinic, set up and ready to try, before you leave</h1>
-            <p className="text-gray-600 mt-3 text-lg">Sehatsandhi is one simple system for the clinic, the small hospital, the pharmacy and the lab: patients, queue, billing, records, reminders and referrals, in English and on your phone.</p>
+            <p className="text-gray-600 mt-3 text-lg">Register for the doctors’ meet and tell us what you would like to fix. We will set up a demo of your own clinic, with your name on it, and you can open it as soon as you register.</p>
             <p className="text-gray-500 mt-2">Date, venue and time will be shared with you on WhatsApp.</p>
             <a href="#register" className="btn-teal mt-4 inline-flex">Register for the meet</a>
           </section>
 
-          <section className="mb-10">
-            <SolutionsView profile={profile} gaps={f.gaps} onOpenTab={() => undefined} hasTab={() => false} />
-            <a href="#register" className="btn-teal mt-5 inline-flex">Register for the meet</a>
-          </section>
         </div>
 
         <form id="register" onSubmit={submit} className="max-w-2xl space-y-5 scroll-mt-4" noValidate>
