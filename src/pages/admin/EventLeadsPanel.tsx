@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase'
+import EventCheckin from './EventCheckin'
+import EventQuestions from './EventQuestions'
 
 // 0367: the doctors' meet registrations and survey answers. Admin only (the table is not readable
 // any other way). Set a status as you work through them; notes are for the team.
@@ -11,7 +13,7 @@ type Lead = {
   rate_ease: number | null; rate_speed: number | null; rate_support: number | null; rate_price: number | null
   gaps: string[]; gaps_other: string | null; wishes: string | null; interests: string[]; question: string | null
   marketing_channels: string[]; marketing_tool: string | null; marketing_wish: string | null
-  attending: string | null; guests: number | null; source: string | null
+  attending: string | null; guests: number | null; source: string | null; checked_in_at: string | null
   status: string; notes: string | null
 }
 const STATUSES: [string, string][] = [
@@ -32,6 +34,7 @@ export default function EventLeadsPanel() {
   const [status, setStatus] = useState('')
   const [att, setAtt] = useState('')
   const [open, setOpen] = useState<string | null>(null)
+  const [view, setView] = useState<'list' | 'checkin' | 'questions'>('list')
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('sehat_admin_event_leads', { p_event: 'doctors-meet' })
@@ -50,16 +53,26 @@ export default function EventLeadsPanel() {
     await load()
   }
   const exportCsv = () => {
-    const head = ['Registered', 'Attending', 'Guests', 'Source', 'Name', 'Mobile', 'Email', 'Speciality', 'Clinic', 'City', 'Doctors', 'Staff', 'Beds', 'Uses', 'Software', 'Years', 'Ease', 'Speed', 'Support', 'Price', 'Gaps', 'Other gap', 'Wishes', 'Marketing channels', 'Marketing tool', 'Marketing wish', 'Wants', 'Question', 'Status', 'Notes']
-    const lines = [head.map(csvCell).join(',')].concat(shown.map(r => [r.created_at.slice(0, 16).replace('T', ' '), r.attending, r.guests, r.source, r.name, `+${r.phone}`, r.email, r.speciality, r.clinic_name, r.city, r.doctors, r.staff, r.beds,
+    const head = ['Registered', 'Attending', 'Arrived', 'Guests', 'Source', 'Name', 'Mobile', 'Email', 'Speciality', 'Clinic', 'City', 'Doctors', 'Staff', 'Beds', 'Uses', 'Software', 'Years', 'Ease', 'Speed', 'Support', 'Price', 'Gaps', 'Other gap', 'Wishes', 'Marketing channels', 'Marketing tool', 'Marketing wish', 'Wants', 'Question', 'Status', 'Notes']
+    const lines = [head.map(csvCell).join(',')].concat(shown.map(r => [r.created_at.slice(0, 16).replace('T', ' '), r.attending, r.checked_in_at ? 'yes' : '', r.guests, r.source, r.name, `+${r.phone}`, r.email, r.speciality, r.clinic_name, r.city, r.doctors, r.staff, r.beds,
       r.current_system, r.system_name, r.years_using, r.rate_ease, r.rate_speed, r.rate_support, r.rate_price, r.gaps.join('; '), r.gaps_other, r.wishes, r.marketing_channels.join('; '), r.marketing_tool, r.marketing_wish, r.interests.join('; '), r.question, r.status, r.notes].map(csvCell).join(',')))
     const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
     const a = document.createElement('a'); a.href = url; a.download = 'doctors-meet-registrations.csv'; a.click(); URL.revokeObjectURL(url)
   }
 
   const count = (s: string) => rows.filter(r => r.status === s).length
+  const nav = (
+    <div className="flex gap-2 mb-1">
+      {([['list', 'Registrations'], ['checkin', 'Check-in'], ['questions', 'Questions']] as const).map(([v, l]) => (
+        <button key={v} onClick={() => setView(v)} className={`px-4 py-2 rounded-lg border text-sm font-semibold ${view === v ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-gray-700 border-gray-200'}`}>{l}</button>
+      ))}
+    </div>
+  )
+  if (view === 'checkin') return <div className="space-y-3">{nav}<EventCheckin rows={rows} reload={load} /></div>
+  if (view === 'questions') return <div className="space-y-3">{nav}<EventQuestions /></div>
   return (
     <div className="space-y-3">
+      {nav}
       <div className="flex flex-wrap gap-2 items-center text-sm">
         <b>{rows.length} registered</b>
         <span className="text-green-700">· {rows.filter(r => r.attending === 'yes').length} attending ({rows.filter(r => r.attending === 'yes').reduce((n, r) => n + 1 + (r.guests ?? 0), 0)} people with guests) · {rows.filter(r => r.attending === 'maybe').length} maybe · {rows.filter(r => r.attending === 'no').length} no</span>

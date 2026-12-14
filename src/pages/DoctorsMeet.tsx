@@ -112,6 +112,7 @@ export default function DoctorsMeet() {
             <p className="text-gray-600 mt-2">{f.attending === 'no' ? 'Thank you for letting us know. We will keep you updated.' : 'You are registered. We are preparing your clinic setup for the day. The date, venue and time will be shared with you on WhatsApp.'}</p>
             <p className="text-gray-600 mt-4 text-sm">Any question, any time, on WhatsApp</p>
             <a href={wa} target="_blank" rel="noreferrer" className="btn-teal mt-3 inline-flex"><MessageCircle className="w-4 h-4" /> Ask us on WhatsApp</a>
+            <p className="mt-3 text-sm"><a className="text-teal-700 underline" href="/meet/ask">Or send us a question for the event</a></p>
             <p className="text-xs text-gray-400 mt-4">You can fill this form again with the same mobile number to change an answer.</p>
           </div>
           <div className="max-w-4xl mt-10">

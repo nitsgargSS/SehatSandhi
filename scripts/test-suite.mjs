@@ -2895,6 +2895,24 @@ if (!skip()) {
     await db.query('savepoint dup'); let dupFailed = false
     try { await db.query(`insert into event_leads (event, name, phone, consent) values ('test-meet', 'Same Phone', '919000000777', true)`) } catch { dupFailed = true } finally { await db.query('rollback to savepoint dup') }
     expectEq('one mobile number is one registration per event', dupFailed, true)
+    // 0370 — check-in and the question wall.
+    await db.query(`insert into event_questions (event, name, question, status) values ('test-meet', 'Asha Verma', 'Q shown', 'shown'), ('test-meet', 'Hidden One', 'Q new', 'new'), ('test-meet', 'Bad Actor', 'Q hidden', 'hidden')`)
+    expectEq('an anonymous visitor cannot read the questions table', (await anon(`select question from event_questions limit 1`)).ok, false)
+    const wall = await anon(`select first_name, question, status from sehat_event_wall('test-meet')`)
+    expectTrue('the wall shows chosen questions only, with a first name', wall.ok && wall.rows.length === 1 && wall.rows[0].question === 'Q shown' && wall.rows[0].first_name === 'Asha', JSON.stringify(wall.rows ?? wall))
+    await fails('a clinic owner cannot moderate questions', owner.auth_uid, `select sehat_admin_event_question_set(gen_random_uuid(), 'shown')`)
+    await fails('a clinic owner cannot check a doctor in', owner.auth_uid, `select sehat_admin_event_checkin(gen_random_uuid(), true)`)
+    await fails('a clinic owner cannot add a walk-in', owner.auth_uid, `select sehat_admin_event_walkin('X Y', '9000000999')`)
+    await db.query(`set local role authenticated`); await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.admin, role: 'authenticated', email: emails.admin })])
+    const wid = (await db.query(`select sehat_admin_event_walkin('Walk In Doc', '+91 90000 00999', 'Eye', 'Test Clinic', 1) id`)).rows[0].id
+    const wrow = (await db.query(`select attending, source, checked_in_at is not null as inn, phone from sehat_admin_event_leads('doctors-meet') where id = $1`, [wid])).rows[0]
+    let badWalk = false; await db.query('savepoint w'); try { await db.query(`select sehat_admin_event_walkin('Bad Phone', '12345')`) } catch { badWalk = true } finally { await db.query('rollback to savepoint w') }
+    await db.query(`select sehat_admin_event_checkin($1, false)`, [wid])
+    const undone = (await db.query(`select checked_in_at is null as undone from sehat_admin_event_leads('doctors-meet') where id = $1`, [wid])).rows[0]
+    await back()
+    expectTrue('an admin walk-in is saved as attending, checked in, normalised phone', wrow?.attending === 'yes' && wrow.source === 'walkin' && wrow.inn && wrow.phone === '919000000999', JSON.stringify(wrow))
+    expectEq('a walk-in with a bad mobile is refused', badWalk, true)
+    expectTrue('an admin can undo a check-in', undone?.undone === true)
     const dup = await db.query(`select 1 from pg_indexes where indexname = 'payments_razorpay_payment_id_uq'`)
     expectEq('a Razorpay payment id can belong to one payment row only', dup.rowCount, 1)
   })
