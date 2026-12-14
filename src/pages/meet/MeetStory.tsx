@@ -11,11 +11,11 @@ type Path = { id: string; label: string; hint: string; steps: Step[] }
 export const PATHS: Path[] = [
   { id: 'clinic', label: 'Clinic', hint: 'Fill my clinic. Run it without paperwork.', steps: [
     { title: 'Patients find you', text: 'Your own QR poster and page. A patient scans it, books or checks in.', kind: 'qr' },
-    { title: 'They book on WhatsApp', text: 'The booking assistant answers 24 hours a day and gives a token.', kind: 'chat' },
+    { title: 'They book on WhatsApp', text: 'A menu in Hindi and English walks them through: find a doctor, pick a time, give name and age. It works any time of day.', kind: 'chat' },
     { title: 'Your desk sees the queue', text: 'Booked and walk-in patients in one live list. No shouting, no paper slips.', kind: 'queue' },
     { title: 'Consult and prescribe', text: 'History in front of you. Prescription printed or sent in one tap.', kind: 'visit' },
     { title: 'Bill and collect', text: 'Fees, UPI or cash, receipt to the patient. The day’s collection is ready.', kind: 'bill' },
-    { title: 'They come back', text: 'Appointment reminders on WhatsApp bring patients back for reviews.', kind: 'remind' },
+    { title: 'They come back', text: 'A follow-up reminder on WhatsApp, when you advise a review visit (with the WhatsApp add-on).', kind: 'remind' },
   ] },
   { id: 'hospital', label: 'Small hospital', hint: 'Beds, ward medicines, pharmacy, lab, discharge.', steps: [
     { title: 'Beds at a glance', text: 'Which beds are free, who is admitted where.', kind: 'beds' },

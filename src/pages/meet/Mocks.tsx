@@ -52,11 +52,15 @@ export function Mock({ kind }: { kind: MockKind }) {
         <div style={{ color: MUTED }}>Eye · Indore<br />Mon–Sat, 10 am – 6 pm</div>
         <Btn>Message us on WhatsApp</Btn>
       </div></Phone>)
-    case 'chat': return (<Phone title="WhatsApp · Dr. Sharma’s Clinic">
+    case 'chat': return (<Phone title="WhatsApp · Sehatsandhi">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-        <Bubble me>Hi</Bubble><Bubble>Welcome. Would you like to book a visit?</Bubble>
-        <Bubble me>Yes, tomorrow morning</Bubble><Bubble>Tomorrow, 10:30 am is free. Confirm?</Bubble>
-        <Bubble me>Confirm</Bubble><Bubble>✅ Booked: tomorrow 10:30 am. Token T-07.</Bubble>
+        <Bubble me>Hi</Bubble>
+        <Bubble>नमस्ते! 🙏 Sehatsandhi में आपका स्वागत है।<br />आपको क्या चाहिए? नीचे से चुनें।</Bubble>
+        <div style={{ border: `1px solid ${LINE}`, borderRadius: 10, overflow: 'hidden' }}>
+          {['🩺 डॉक्टर खोजें', '🔬 डायग्नोस्टिक लैब', '💊 मेडिसिन ऑर्डर करें'].map(t => <div key={t} style={{ padding: '7px 10px', borderBottom: `1px solid ${LINE}`, fontWeight: 600 }}>{t}</div>)}
+        </div>
+        <Bubble me>🩺 डॉक्टर खोजें</Bubble>
+        <Bubble>समय चुनें 👇</Bubble>
       </div></Phone>)
     case 'queue': return (<Phone title="Queue · today">
       <Row a="T-05 · Asha R." b="in room" c={<Pill tone="green">Now</Pill>} />
@@ -74,11 +78,10 @@ export function Mock({ kind }: { kind: MockKind }) {
       <Row a={<b>Total</b>} b={<b>₹800</b>} />
       <div style={{ display: 'flex', gap: 6, marginTop: 10 }}><Pill tone="green">UPI</Pill><Pill tone="gray">Cash</Pill><Pill tone="gray">Card</Pill></div>
       <Btn>Collect and send receipt</Btn></Phone>)
-    case 'remind': return (<Phone title="WhatsApp · reminder">
+    case 'remind': return (<Phone title="WhatsApp · follow-up">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-        <Bubble>Hello Priya, a reminder of your review visit with Dr. Sharma on Friday, 10:30 am.</Bubble>
+        <Bubble>Hello Priya, at your last visit Dr. Sharma of Dr. Sharma’s Clinic advised a follow-up visit on Friday. This is a reminder of that follow-up. Reply to this message if you need to change the date.</Bubble>
         <Bubble me>Thank you</Bubble>
-        <Bubble>Your prescription and bill are saved. You can open them any time.</Bubble>
       </div></Phone>)
     case 'beds': return (<Phone title="Beds · Ward A">
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
