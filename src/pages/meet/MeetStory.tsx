@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Pause, Play } from 'lucide-react'
-import { Mock, type MockKind } from './Mocks'
+import { Mock, ProfileCtx, DEFAULT_PROFILE, type MockKind, type MockProfile } from './Mocks'
 
 // The guided walkthrough: pick a path, then it plays through the steps on its own (or tap a step).
 // Every step is a real thing the app does; screens are illustrations with made-up names.
@@ -54,7 +54,7 @@ export const PATHS: Path[] = [
   ] },
 ]
 
-export default function MeetStory({ start = 'clinic' }: { start?: string }) {
+export default function MeetStory({ start = 'clinic', profile = DEFAULT_PROFILE }: { start?: string; profile?: MockProfile }) {
   const [pid, setPid] = useState(start)
   const [i, setI] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -72,6 +72,7 @@ export default function MeetStory({ start = 'clinic' }: { start?: string }) {
     return () => { if (timer.current) window.clearInterval(timer.current) }
   }, [playing, reduced, path.steps.length])
 
+  useEffect(() => { setPid(start); setI(0) }, [start])
   const pick = (id: string) => { setPid(id); setI(0) }
   const step = path.steps[Math.min(i, path.steps.length - 1)]
   return (
@@ -97,7 +98,7 @@ export default function MeetStory({ start = 'clinic' }: { start?: string }) {
           ))}
           <li><button onClick={() => setPlaying(p => !p)} className="text-sm text-teal-700 font-semibold inline-flex items-center gap-1">{playing ? <><Pause className="w-4 h-4" /> Pause</> : <><Play className="w-4 h-4" /> Play</>}</button></li>
         </ol>
-        <div aria-live="polite"><Mock kind={step.kind} /><p className="text-xs text-gray-400 text-center mt-3">Illustration with sample names and numbers</p></div>
+        <div aria-live="polite"><ProfileCtx.Provider value={profile}><Mock kind={step.kind} /></ProfileCtx.Provider><p className="text-xs text-gray-400 text-center mt-3">{profile === DEFAULT_PROFILE ? 'Illustration with sample names and numbers' : 'Illustration drawn with your name. Patients and numbers are samples.'}</p></div>
       </div>
     </div>
   )

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, MessageCircle, Send } from 'lucide-react'
 import { activeConfig } from '../lib/env'
 import SiteHeader, { PageShell } from '../components/SiteHeader'
@@ -7,6 +7,7 @@ import { phoneProblem } from '../lib/credentials'
 import PhoneError from '../components/PhoneError'
 import { CALL_NUMBER } from '../types'
 import MeetStory from './meet/MeetStory'
+import { DEFAULT_PROFILE, type MockProfile } from './meet/Mocks'
 
 // The doctors' meet: registration plus a three-minute survey, in English.
 // Posts to the event-register edge function (0367). Not for search engines: it is shared by QR and
@@ -64,6 +65,21 @@ export default function DoctorsMeet() {
   const q = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search)
   const [f, setF] = useState<F>({ ...empty, name: (q.get('name') ?? '').slice(0, 100), phone: (q.get('phone') ?? '').slice(0, 15) })
   const source = (q.get('ref') ?? '').slice(0, 40)
+  // The walkthrough is drawn with the doctor's own name and clinic once they have typed them, and opens on the
+  // path that fits what they run.
+  const profile: MockProfile = useMemo(() => {
+    const n = f.name.trim().replace(/^dr\.?\s+/i, '')
+    if (n.length < 2) return DEFAULT_PROFILE
+    const doctor = `Dr. ${n}`
+    return { doctor, clinic: f.clinic_name.trim() || `${doctor}’s Clinic`, where: [f.speciality.trim(), f.city.trim()].filter(Boolean).join(' · ') || DEFAULT_PROFILE.where }
+  }, [f.name, f.clinic_name, f.speciality, f.city])
+  const startPath = useMemo(() => {
+    const t = `${f.clinic_name} ${f.speciality}`.toLowerCase()
+    if (/pharm|medical store|chemist/.test(t)) return 'pharmacy'
+    if (/lab|patholog|diagnos|scan|imaging/.test(t)) return 'lab'
+    if ((Number(f.beds) || 0) > 0 || /hospital/.test(t)) return 'hospital'
+    return 'clinic'
+  }, [f.clinic_name, f.speciality, f.beds])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [done, setDone] = useState(false)
@@ -117,7 +133,7 @@ export default function DoctorsMeet() {
           </div>
           <div className="max-w-4xl mt-10">
             <h2 className="text-xl font-bold text-navy-700 mb-3">While you wait: see how it works</h2>
-            <MeetStory />
+            <MeetStory start={startPath} profile={profile} />
           </div>
         </PageShell>
         <SiteFooter />
@@ -152,7 +168,7 @@ export default function DoctorsMeet() {
           <section className="mb-10">
             <h2 className="text-2xl font-bold text-navy-700 mb-1">See how it works</h2>
             <p className="text-gray-500 mb-4">Pick what you run. It plays through a day, step by step.</p>
-            <MeetStory />
+            <MeetStory start={startPath} profile={profile} />
           </section>
 
           <section className="mb-10 card">
