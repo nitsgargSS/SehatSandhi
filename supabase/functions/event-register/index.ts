@@ -17,7 +17,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { clientIp } from '../_shared/clientIp.ts'
 
-const GAPS = ['queue', 'billing', 'records', 'followup', 'pharmacy', 'lab', 'reach', 'abha', 'reports', 'staff', 'other']
+// The first group are the solutions the form offers; the rest are older answers still accepted.
+const GAPS = ['found', 'referral', 'places', 'sections', 'international', 'whatsapp', 'records', 'abha', 'queue', 'billing', 'followup', 'pharmacy', 'lab', 'reach', 'reports', 'staff', 'other']
 const INTERESTS = ['demo', 'free_month', 'quote', 'abha_updates', 'setup_for_me']
 const CHANNELS = ['website', 'google', 'social', 'whatsapp', 'listing', 'ads', 'none']
 const SYSTEMS = ['none', 'paper', 'software', 'partial', 'other']

@@ -19,7 +19,7 @@ type Lead = {
 const STATUSES: [string, string][] = [
   ['new', 'New'], ['contacted', 'Contacted'], ['demo_booked', 'Demo booked'], ['setup_ready', 'Setup ready'], ['trial_started', 'Trial started'], ['not_interested', 'Not interested'],
 ]
-const GAP_LABEL: Record<string, string> = { queue: 'Queue', billing: 'Billing', records: 'Records', followup: 'Follow-ups', pharmacy: 'Pharmacy', lab: 'Lab', reach: 'Reaching patients', abha: 'ABHA', reports: 'Reports', staff: 'Staff' }
+const GAP_LABEL: Record<string, string> = { found: 'Be found', referral: 'Labs and hospitals', places: 'Several places', sections: 'Reports between sections', international: 'International patients', whatsapp: 'WhatsApp to patients', queue: 'Queue', billing: 'Billing', records: 'Records', followup: 'Follow-ups', pharmacy: 'Pharmacy', lab: 'Lab', reach: 'Reaching patients', abha: 'ABHA', reports: 'Reports', staff: 'Staff' }
 const CH_LABEL: Record<string, string> = { website: 'Own website', google: 'Google profile', social: 'Facebook/Instagram', whatsapp: 'WhatsApp', listing: 'Listings', ads: 'Paid ads', none: 'None' }
 const ATT_LABEL: Record<string, string> = { yes: 'Attending', maybe: 'Maybe', no: 'Cannot make it' }
 const INT_LABEL: Record<string, string> = { demo: 'Demo', free_month: 'Free month', setup_for_me: 'Set up for me', quote: 'Price', abha_updates: 'ABHA updates' }

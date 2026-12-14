@@ -7,24 +7,13 @@ import { phoneProblem } from '../lib/credentials'
 import PhoneError from '../components/PhoneError'
 import { CALL_NUMBER } from '../types'
 import MeetStory from './meet/MeetStory'
+import { SOLUTIONS } from './meet/solutions'
 import { DEFAULT_PROFILE, type MockProfile } from './meet/Mocks'
 
 // The doctors' meet: registration plus a three-minute survey, in English.
 // Posts to the event-register edge function (0367). Not for search engines: it is shared by QR and
 // message with the doctors invited. The same mobile filling it twice updates the same entry.
 
-const GAPS: [string, string][] = [
-  ['queue', 'Waiting room and queue'],
-  ['billing', 'Billing and collections'],
-  ['records', 'Patient records and history'],
-  ['followup', 'Follow-ups and reminders'],
-  ['pharmacy', 'Pharmacy'],
-  ['lab', 'Lab and reports'],
-  ['reach', 'Reaching new patients'],
-  ['abha', 'ABHA / ABDM'],
-  ['reports', 'Reports and numbers'],
-  ['staff', 'Staff and their work'],
-]
 const INTERESTS: [string, string][] = [
   ['demo', 'See a short demo'],
   ['free_month', 'Try it free for a month'],
@@ -274,13 +263,16 @@ export default function DoctorsMeet() {
               </div>
             )}
             <div>
-              <span className={label}>Where do you lose time or money? Tick all</span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {GAPS.map(([k, l]) => (
-                  <label key={k} className="flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" className="mt-1" checked={f.gaps.includes(k)} onChange={() => toggle('gaps', k)} />{l}</label>
+              <span className={label}>What would you like to fix? Tick all that matter to you</span>
+              <div className="grid grid-cols-1 gap-2">
+                {SOLUTIONS.map(sol => (
+                  <label key={sol.id} className={`flex items-start gap-3 rounded-xl border p-3 cursor-pointer ${f.gaps.includes(sol.id) ? 'border-teal-600 bg-teal-50' : 'border-gray-200 bg-white'}`}>
+                    <input type="checkbox" className="mt-1" checked={f.gaps.includes(sol.id)} onChange={() => toggle('gaps', sol.id)} />
+                    <span><b className="text-navy-700 text-sm">{sol.title}</b><span className="block text-xs text-gray-500 italic mt-0.5">{sol.problem}</span></span>
+                  </label>
                 ))}
               </div>
-              <input className="input-field mt-2" value={f.gaps_other} onChange={text('gaps_other')} maxLength={200} placeholder="Something else" />
+              <input className="input-field mt-2" value={f.gaps_other} onChange={text('gaps_other')} maxLength={200} placeholder="Something else you want to fix? Tell us in your own words" />
             </div>
             <label className="block"><span className={label}>What would you most like to change or see?</span>
               <textarea className="input-field" rows={3} value={f.wishes} onChange={text('wishes')} maxLength={1500} /></label>

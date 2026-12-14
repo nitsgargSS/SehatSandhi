@@ -13,7 +13,7 @@ export default function SolutionsView({ profile, gaps, onOpenTab, hasTab }: { pr
   const panel = useRef<HTMLDivElement>(null)
   const mine = useMemo(() => new Set(gaps), [gaps])
   const ordered = useMemo(() => {
-    const match = (s: Solution) => s.gaps.some(g => mine.has(g))
+    const match = (s: Solution) => mine.has(s.id) || s.gaps.some(g => mine.has(g))
     return [...SOLUTIONS].sort((a, b) => Number(match(b)) - Number(match(a)))
   }, [mine])
   const open = SOLUTIONS.find(s => s.id === openId) ?? null
@@ -28,7 +28,7 @@ export default function SolutionsView({ profile, gaps, onOpenTab, hasTab }: { pr
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {ordered.map(s => {
-          const match = s.gaps.some(g => mine.has(g))
+          const match = mine.has(s.id) || s.gaps.some(g => mine.has(g))
           return (
             <button key={s.id} onClick={() => choose(s.id)} className={`text-left bg-white rounded-2xl border p-4 ${openId === s.id ? 'border-teal-600 ring-1 ring-teal-600' : 'border-gray-200'}`}>
               <div className="flex items-start gap-2">
