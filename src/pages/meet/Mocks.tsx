@@ -41,7 +41,7 @@ export type MockKind =
   | 'rxwait' | 'stock' | 'pharmbill'
   | 'laborder' | 'labreport'
   | 'refer' | 'ledger'
-  | 'abha' | 'share' | 'places' | 'placebook'
+  | 'abha' | 'share' | 'places' | 'placebook' | 'invite' | 'invited' | 'network'
 
 export function Mock({ kind }: { kind: MockKind }) {
   switch (kind) {
@@ -144,6 +144,22 @@ export function Mock({ kind }: { kind: MockKind }) {
       <Box><b>Tuesday</b><div style={{ color: MUTED }}>10 am – 1 pm · 60-minute windows</div><div style={{ color: MUTED }}>Up to 12 patients per window</div></Box>
       <Box><b>Fee here</b><div style={{ color: MUTED }}>₹800 (set separately for each place)</div></Box>
       <Btn>Save hours for City Hospital</Btn></Phone>)
+    case 'invite': return (<Phone title="Invite a business">
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}><Pill tone="teal">Lab</Pill><Pill tone="gray">Pharmacy</Pill><Pill tone="gray">Hospital</Pill><Pill tone="gray">Doctor</Pill></div>
+      <Box><b>City Pathology Lab</b><div style={{ color: MUTED }}>Mobile: 98XXX XXXXX</div></Box>
+      <div style={{ color: MUTED }}>They get a link on WhatsApp with your name on it.</div><Btn>Send invite on WhatsApp</Btn></Phone>)
+    case 'invited': return (<Phone title="WhatsApp">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+        <Bubble>Dr. Mehta invites City Pathology Lab to join Sehatsandhi. Your first month is free.<br /><span style={{ color: TEAL, fontWeight: 700 }}>Join in two minutes →</span></Bubble>
+        <Bubble me>Joined</Bubble>
+        <Bubble>✅ You are connected with Dr. Mehta. Tests can now be sent to you.</Bubble>
+      </div></Phone>)
+    case 'network': return (<Phone title="My network">
+      <Row a="City Pathology Lab" b="Lab" c={<Pill tone="green">Connected</Pill>} />
+      <Row a="Jain Medical Store" b="Pharmacy" c={<Pill tone="green">Connected</Pill>} />
+      <Row a="Apollo Hospital" b="Hospital" c={<Pill tone="amber">Invited</Pill>} />
+      <Row a="Dr. Verma" b="Doctor" c={<Pill tone="amber">Invited</Pill>} />
+      <Btn>Invite another</Btn></Phone>)
     case 'placebook': return (<Phone title="Book · Dr. Mehta">
       <H>Choose a day</H>
       <Row a="Tue · City Hospital" b="10 am – 1 pm" c={<Pill tone="green">Open</Pill>} />

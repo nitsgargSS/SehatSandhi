@@ -6,7 +6,7 @@ import { Mock, type MockKind } from './Mocks'
 // Every step is a real thing the app does; screens are illustrations with made-up names.
 
 type Step = { title: string; text: string; kind: MockKind }
-type Path = { id: string; label: string; hint: string; steps: Step[] }
+type Path = { id: string; label: string; hint: string; soon?: boolean; steps: Step[] }
 
 export const PATHS: Path[] = [
   { id: 'clinic', label: 'Clinic', hint: 'Fill my clinic. Run it without paperwork.', steps: [
@@ -21,6 +21,11 @@ export const PATHS: Path[] = [
     { title: 'Set hours place by place', text: 'For each hospital or clinic you sit at: your days, hours, patients per window, and your fee there.', kind: 'places' },
     { title: 'Patients book by place and time', text: 'At each place they are offered only the days and hours you set for it, and are told which building to go to.', kind: 'placebook' },
     { title: 'Never in two places at once', text: 'When a patient books you at one place, that time is withdrawn at your other places, so a clash cannot happen.', kind: 'queue' },
+  ] },
+  { id: 'network', label: 'Grow your network', soon: true, hint: 'Coming soon. Invite the labs, pharmacies, hospitals and doctors you work with.', steps: [
+    { title: 'Invite a business', text: 'Enter its name and mobile, or share a link on WhatsApp.', kind: 'invite' },
+    { title: 'They join with your name on it', text: 'Their first month is free, and they arrive already connected to you.', kind: 'invited' },
+    { title: 'See your network grow', text: 'Who you invited, who joined and who is connected: labs, pharmacies, hospitals and doctors.', kind: 'network' },
   ] },
   { id: 'hospital', label: 'Small hospital', hint: 'Beds, ward medicines, pharmacy, lab, discharge.', steps: [
     { title: 'Beds at a glance', text: 'Which beds are free, who is admitted where.', kind: 'beds' },
@@ -74,7 +79,7 @@ export default function MeetStory({ start = 'clinic' }: { start?: string }) {
       <div className="flex flex-wrap gap-2 mb-2" role="tablist">
         {PATHS.map(p => (
           <button key={p.id} role="tab" aria-selected={p.id === pid} onClick={() => pick(p.id)}
-            className={`px-3 py-1.5 rounded-full border text-sm font-semibold ${p.id === pid ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-gray-700 border-gray-200'}`}>{p.label}</button>
+            className={`px-3 py-1.5 rounded-full border text-sm font-semibold ${p.id === pid ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-gray-700 border-gray-200'}`}>{p.label}{p.soon && <span className={`ml-1.5 text-[10px] font-bold uppercase ${p.id === pid ? 'text-teal-100' : 'text-amber-600'}`}>soon</span>}</button>
         ))}
       </div>
       <p className="text-sm text-gray-500 mb-4">{path.hint}</p>
