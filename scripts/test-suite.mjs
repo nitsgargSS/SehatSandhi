@@ -2931,6 +2931,14 @@ if (!skip()) {
     expectEq('preparing a setup twice returns the same business', b1, b2)
     expectTrue('a doctor who has not agreed to be contacted gets no setup', /not agreed/i.test(noConsentErr), noConsentErr)
     expectEq('the public cannot see a prepared (pending) business', (await anon(`select id from businesses where id = '${b1}'`)).rows?.length ?? 0, 0)
+    // 0372 — the open demo page reads only what the doctor typed about the clinic.
+    const dtok = (await db.query(`select demo_token from event_leads where id = $1`, [lead])).rows[0].demo_token
+    const demoRead = await anon(`select doctor, clinic, speciality, city, beds, vertical from sehat_event_demo('${dtok}')`)
+    expectTrue('a demo link shows the clinic, speciality and city, as a hospital', demoRead.ok && demoRead.rows.length === 1 && demoRead.rows[0].clinic === 'ZZ Setup Hospital' && demoRead.rows[0].vertical === 'hospital' && demoRead.rows[0].doctor === 'Dr. Setup Tester', JSON.stringify(demoRead.rows ?? demoRead))
+    expectTrue('the demo read never returns a mobile or email', demoRead.ok && !Object.keys(demoRead.rows[0]).some(k => /phone|mobile|email/i.test(k)))
+    expectEq('a wrong or short token shows nothing', (await anon(`select * from sehat_event_demo('abc')`)).rows?.length ?? 0, 0)
+    expectEq('a made-up long token shows nothing', (await anon(`select * from sehat_event_demo('0123456789abcdef0123')`)).rows?.length ?? 0, 0)
+    expectEq('an anonymous visitor cannot read the demo tokens from the table', (await anon(`select demo_token from event_leads limit 1`)).ok, false)
     const dup = await db.query(`select 1 from pg_indexes where indexname = 'payments_razorpay_payment_id_uq'`)
     expectEq('a Razorpay payment id can belong to one payment row only', dup.rowCount, 1)
   })

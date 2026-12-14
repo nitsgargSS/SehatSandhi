@@ -16,6 +16,7 @@ import StagingBanner from './components/StagingBanner'
 const Browse = lazy(() => import('./pages/Browse'))
 const DoctorsMeet = lazy(() => import('./pages/DoctorsMeet'))
 const MeetAsk = lazy(() => import('./pages/MeetAsk'))
+const DemoClinic = lazy(() => import('./pages/DemoClinic'))
 const MeetWall = lazy(() => import('./pages/MeetWall'))
 const SpecialityLanding = lazy(() => import('./pages/SpecialityLanding'))
 const DoctorLogin = lazy(() => import('./pages/doctor/Login'))
@@ -216,7 +217,7 @@ const WhatsAppFloat = () => {
   const { pathname } = useLocation()
   // A clinic's website (/s/…) books with that clinic, not Sehatsandhi's assistant.
   // /international has its own button, to the international coordinator's number.
-  if (FLOAT_HIDDEN_PATHS.includes(pathname) || pathname.startsWith('/s/') || pathname.startsWith('/business/print/') || pathname.startsWith('/international') || pathname.startsWith('/audit/') || pathname.startsWith('/partner') || pathname.startsWith('/verify/')) return null
+  if (FLOAT_HIDDEN_PATHS.includes(pathname) || pathname.startsWith('/s/') || pathname.startsWith('/demo/') || pathname.startsWith('/business/print/') || pathname.startsWith('/international') || pathname.startsWith('/audit/') || pathname.startsWith('/partner') || pathname.startsWith('/verify/')) return null
   return (
     <a href={waLink()}
        target="_blank" rel="noreferrer"
@@ -339,6 +340,7 @@ export default function App() {
           <Route path="/contact" element={<Contact />} />
           <Route path="/meet" element={<DoctorsMeet />} />
           <Route path="/meet/ask" element={<MeetAsk />} />
+          <Route path="/demo/:token" element={<DemoClinic />} />
           <Route path="/meet/wall" element={<MeetWall />} />
           <Route path="/my" element={<MyHome />} />
           <Route path="/my/requests" element={<MyRequests />} />

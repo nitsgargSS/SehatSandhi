@@ -94,10 +94,11 @@ Deno.serve(async (req) => {
     ip_hash: ip ? await sha256(`${url}|meet|${ip}`) : null,
     updated_at: new Date().toISOString(),
   }
-  const { error } = await db.from('event_leads').upsert(row, { onConflict: 'event,phone' })
+  const { data: saved, error } = await db.from('event_leads').upsert(row, { onConflict: 'event,phone' }).select('demo_token').single()
   if (error) {
     console.error('event-register', error.message)
     return json({ ok: false, error: 'We could not save this just now. Please try again, or message us on WhatsApp.' }, 500)
   }
-  return json({ ok: true })
+  // The doctor's own demo page (0372): a private link, no login.
+  return json({ ok: true, demo: saved?.demo_token ?? null })
 })

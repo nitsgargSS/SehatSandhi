@@ -83,6 +83,7 @@ export default function DoctorsMeet() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [done, setDone] = useState(false)
+  const [demo, setDemo] = useState('')
 
   useEffect(() => {
     document.title = 'Doctors’ meet · Sehatsandhi'
@@ -110,7 +111,7 @@ export default function DoctorsMeet() {
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok || !body.ok) throw new Error(body.error || 'Could not send. Please try again.')
-      setDone(true); window.scrollTo({ top: 0 })
+      setDemo(typeof body.demo === 'string' ? body.demo : ''); setDone(true); window.scrollTo({ top: 0 })
     } catch (e2) { setErr((e2 as Error).message) } finally { setBusy(false) }
   }
 
@@ -127,7 +128,14 @@ export default function DoctorsMeet() {
             <h1 className="text-2xl font-bold text-navy-700">Thank you, {f.name.split(' ')[0]}</h1>
             <p className="text-gray-600 mt-2">{f.attending === 'no' ? 'Thank you for letting us know. We will keep you updated.' : 'You are registered. We are preparing your clinic setup for the day. The date, venue and time will be shared with you on WhatsApp.'}</p>
             <p className="text-gray-600 mt-4 text-sm">Any question, any time, on WhatsApp</p>
-            <a href={wa} target="_blank" rel="noreferrer" className="btn-teal mt-3 inline-flex"><MessageCircle className="w-4 h-4" /> Ask us on WhatsApp</a>
+            {demo && f.attending !== 'no' && (
+              <div className="mt-5 rounded-xl bg-teal-50 border border-teal-200 p-4">
+                <b className="text-navy-700">Your clinic demo is ready</b>
+                <p className="text-sm text-gray-600 mt-1">See {f.clinic_name.trim() || 'your clinic'} in Sehatsandhi with sample patients. No sign-in needed. Save this link.</p>
+                <a href={`/demo/${demo}`} className="btn-teal mt-3 inline-flex">Open my clinic demo</a>
+              </div>
+            )}
+            <a href={wa} target="_blank" rel="noreferrer" className="btn-teal mt-4 inline-flex"><MessageCircle className="w-4 h-4" /> Ask us on WhatsApp</a>
             <p className="mt-3 text-sm"><a className="text-teal-700 underline" href="/meet/ask">Or send us a question for the event</a></p>
             <p className="text-xs text-gray-400 mt-4">You can fill this form again with the same mobile number to change an answer.</p>
           </div>
