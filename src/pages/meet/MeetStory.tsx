@@ -11,11 +11,16 @@ type Path = { id: string; label: string; hint: string; steps: Step[] }
 export const PATHS: Path[] = [
   { id: 'clinic', label: 'Clinic', hint: 'Fill my clinic. Run it without paperwork.', steps: [
     { title: 'Patients find you', text: 'Your own QR poster and page. A patient scans it, books or checks in.', kind: 'qr' },
-    { title: 'They book on WhatsApp', text: 'A menu in Hindi and English walks them through: find a doctor, pick a time, give name and age. It works any time of day.', kind: 'chat' },
+    { title: 'They book on WhatsApp', text: 'Hindi-speaking patients are welcome: the menu is in Hindi with English alongside. It walks them through finding a doctor, picking a time, and giving name and age, any time of day.', kind: 'chat' },
     { title: 'Your desk sees the queue', text: 'Booked and walk-in patients in one live list. No shouting, no paper slips.', kind: 'queue' },
     { title: 'Consult and prescribe', text: 'History in front of you. Prescription printed or sent in one tap.', kind: 'visit' },
     { title: 'Bill and collect', text: 'Fees, UPI or cash, receipt to the patient. The day’s collection is ready.', kind: 'bill' },
     { title: 'They come back', text: 'A follow-up reminder on WhatsApp, when you advise a review visit (with the WhatsApp add-on).', kind: 'remind' },
+  ] },
+  { id: 'places', label: 'Several places', hint: 'One doctor, many places. Patients book the right place and time.', steps: [
+    { title: 'Set your places and hours', text: 'List each hospital, clinic or branch with the days and hours you sit there, and how many patients per hour.', kind: 'places' },
+    { title: 'Patients book by place and time', text: 'They see only the days you are at each place, and are told which building to go to.', kind: 'placebook' },
+    { title: 'Your day is clear', text: 'Today’s patients and queue are for the place you are sitting at.', kind: 'queue' },
   ] },
   { id: 'hospital', label: 'Small hospital', hint: 'Beds, ward medicines, pharmacy, lab, discharge.', steps: [
     { title: 'Beds at a glance', text: 'Which beds are free, who is admitted where.', kind: 'beds' },
