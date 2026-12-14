@@ -13,7 +13,7 @@ type Lead = {
   rate_ease: number | null; rate_speed: number | null; rate_support: number | null; rate_price: number | null
   gaps: string[]; gaps_other: string | null; wishes: string | null; interests: string[]; question: string | null
   marketing_channels: string[]; marketing_tool: string | null; marketing_wish: string | null
-  attending: string | null; guests: number | null; source: string | null; checked_in_at: string | null
+  attending: string | null; guests: number | null; source: string | null; checked_in_at: string | null; business_id: string | null
   status: string; notes: string | null
 }
 const STATUSES: [string, string][] = [
@@ -52,6 +52,20 @@ export default function EventLeadsPanel() {
     if (error) { setErr(error.message); return }
     await load()
   }
+  const [prepBusy, setPrepBusy] = useState('')
+  const prepare = async (id: string) => {
+    setPrepBusy(id); setErr('')
+    const { error } = await supabase.rpc('sehat_admin_event_prepare_setup', { p_id: id })
+    setPrepBusy('')
+    if (error) { setErr(error.message); return false }
+    await load(); return true
+  }
+  const prepareAll = async () => {
+    const todo = rows.filter(r => !r.business_id && (r.attending === 'yes' || r.attending === 'maybe'))
+    if (!todo.length || !window.confirm(`Prepare a pending setup for ${todo.length} registered doctor${todo.length === 1 ? '' : 's'}? Nothing is sent and nothing becomes public.`)) return
+    for (const r of todo) { if (!(await prepare(r.id))) break }
+  }
+  const inviteText = (r: Lead) => `Hello ${r.name.replace(/^dr\.?\s+/i, 'Dr. ')}, your Sehatsandhi clinic setup${r.clinic_name ? ` for ${r.clinic_name}` : ''} is ready. Sign in with this mobile number to see it: ${window.location.origin}/business/login . See you at the meet.`
   const exportCsv = () => {
     const head = ['Registered', 'Attending', 'Arrived', 'Guests', 'Source', 'Name', 'Mobile', 'Email', 'Speciality', 'Clinic', 'City', 'Doctors', 'Staff', 'Beds', 'Uses', 'Software', 'Years', 'Ease', 'Speed', 'Support', 'Price', 'Gaps', 'Other gap', 'Wishes', 'Marketing channels', 'Marketing tool', 'Marketing wish', 'Wants', 'Question', 'Status', 'Notes']
     const lines = [head.map(csvCell).join(',')].concat(shown.map(r => [r.created_at.slice(0, 16).replace('T', ' '), r.attending, r.checked_in_at ? 'yes' : '', r.guests, r.source, r.name, `+${r.phone}`, r.email, r.speciality, r.clinic_name, r.city, r.doctors, r.staff, r.beds,
@@ -85,6 +99,7 @@ export default function EventLeadsPanel() {
         <select className="input-field w-auto" value={status} onChange={e => setStatus(e.target.value)}>
           <option value="">All</option>{STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
+        <button className="px-3 py-2 rounded-lg border text-sm" onClick={prepareAll} disabled={!!prepBusy}>Prepare all attending</button>
         <button className="btn-teal text-sm py-2 px-3" onClick={exportCsv} disabled={!shown.length}>Download CSV</button>
       </div>
       {err && <p className="text-sm text-red-600">{err}</p>}
@@ -113,6 +128,19 @@ export default function EventLeadsPanel() {
                 {r.marketing_wish && <div>Wants to improve marketing: {r.marketing_wish}</div>}
                 <div>Interested in: {r.interests.map(i => INT_LABEL[i] ?? i).join(', ') || '—'}</div>
                 {r.question && <div className="bg-amber-50 rounded p-2">Question: {r.question}</div>}
+                <div className="rounded-lg border border-gray-200 p-2 flex flex-wrap items-center gap-2">
+                  {r.business_id ? (
+                    <>
+                      <span className="text-green-700 font-semibold">✓ Setup prepared (pending approval)</span>
+                      <a className="text-teal-700 underline" href={`/business/print/qr/${r.business_id}`} target="_blank" rel="noreferrer">QR poster</a>
+                      <a className="text-teal-700 underline" href={`https://wa.me/${r.phone}?text=${encodeURIComponent(inviteText(r))}`} target="_blank" rel="noreferrer">Message them on WhatsApp</a>
+                      <button className="text-teal-700 underline" onClick={() => navigator.clipboard?.writeText(inviteText(r))}>Copy message</button>
+                    </>
+                  ) : (
+                    <button className="btn-teal text-xs py-1.5 px-3 disabled:opacity-50" disabled={prepBusy === r.id} onClick={() => prepare(r.id)}>{prepBusy === r.id ? 'Preparing…' : 'Prepare setup'}</button>
+                  )}
+                  <span className="text-xs text-gray-500">{r.business_id ? 'They claim it by signing in with their mobile. Approve it in Pending when you want its page and QR live.' : 'Creates their clinic as pending. Nothing is sent or public.'}</span>
+                </div>
                 <textarea className="input-field" rows={2} placeholder="Team notes" defaultValue={r.notes ?? ''} onBlur={e => { if ((e.target.value || '') !== (r.notes ?? '')) void update(r.id, r.status, e.target.value) }} />
               </div>
             )}

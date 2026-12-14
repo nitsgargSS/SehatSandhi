@@ -2913,6 +2913,24 @@ if (!skip()) {
     expectTrue('an admin walk-in is saved as attending, checked in, normalised phone', wrow?.attending === 'yes' && wrow.source === 'walkin' && wrow.inn && wrow.phone === '919000000999', JSON.stringify(wrow))
     expectEq('a walk-in with a bad mobile is refused', badWalk, true)
     expectTrue('an admin can undo a check-in', undone?.undone === true)
+    // 0371 — prepare a registered doctor's setup.
+    const lead = (await db.query(`insert into event_leads (event, name, phone, clinic_name, speciality, city, beds, consent) values ('test-meet', 'Setup Tester', '919000000555', 'ZZ Setup Hospital', 'General', 'Testville', 10, true) returning id`)).rows[0].id
+    const noc = (await db.query(`insert into event_leads (event, name, phone, consent) values ('test-meet', 'No Consent', '919000000556', false) returning id`)).rows[0].id
+    await fails('a clinic owner cannot prepare a setup', owner.auth_uid, `select sehat_admin_event_prepare_setup('${lead}')`)
+    await db.query(`set local role authenticated`); await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.admin, role: 'authenticated', email: emails.admin })])
+    const b1 = (await db.query(`select sehat_admin_event_prepare_setup($1) id`, [lead])).rows[0].id
+    const b2 = (await db.query(`select sehat_admin_event_prepare_setup($1) id`, [lead])).rows[0].id
+    let noConsentErr = ''; await db.query('savepoint nc'); try { await db.query(`select sehat_admin_event_prepare_setup($1)`, [noc]) } catch (e) { noConsentErr = e.message } finally { await db.query('rollback to savepoint nc') }
+    const biz = (await db.query(`select b.name, b.vertical, b.phone, b.status, b.qr_code is not null as has_qr,
+        (select count(*)::int from business_practitioners bp where bp.business_id = b.id) as docs,
+        (select p.full_name from business_practitioners bp join practitioners p on p.id = bp.practitioner_id where bp.business_id = b.id limit 1) as doctor 
+      from businesses b where b.id = $1`, [b1])).rows[0]
+    await back()
+    if (biz) biz.lead_status = (await db.query(`select status from event_leads where id = $1`, [lead])).rows[0].status
+    expectTrue('prepare setup creates a pending hospital with its doctor and a QR code', biz && biz.name === 'ZZ Setup Hospital' && biz.vertical === 'hospital' && biz.phone === '9000000555' && biz.status === 'pending' && biz.has_qr && biz.docs === 1 && biz.doctor === 'Dr. Setup Tester' && biz.lead_status === 'setup_ready', JSON.stringify(biz))
+    expectEq('preparing a setup twice returns the same business', b1, b2)
+    expectTrue('a doctor who has not agreed to be contacted gets no setup', /not agreed/i.test(noConsentErr), noConsentErr)
+    expectEq('the public cannot see a prepared (pending) business', (await anon(`select id from businesses where id = '${b1}'`)).rows?.length ?? 0, 0)
     const dup = await db.query(`select 1 from pg_indexes where indexname = 'payments_razorpay_payment_id_uq'`)
     expectEq('a Razorpay payment id can belong to one payment row only', dup.rowCount, 1)
   })
