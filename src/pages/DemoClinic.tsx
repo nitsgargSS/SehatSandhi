@@ -4,12 +4,13 @@ import { MessageCircle } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { qrDataUrl } from '../lib/qr'
 import { CALL_NUMBER } from '../types'
+import SolutionsView from './meet/SolutionsView'
 
 // A doctor's own demo (0372): their name and clinic, sample patients, nothing saved, no login. Opened from
 // the link they get after registering for the doctors' meet. Their real account is created only when they
 // decide to start registration. Not for search engines.
 
-type Info = { doctor: string; clinic: string; speciality: string | null; city: string | null; beds: number | null; vertical: 'clinic' | 'hospital' | 'pharmacy' | 'lab' }
+type Info = { doctor: string; clinic: string; speciality: string | null; city: string | null; beds: number | null; vertical: 'clinic' | 'hospital' | 'pharmacy' | 'lab'; gaps: string[] | null }
 
 const PEOPLE: { name: string; age: number; last: string; phone: string }[] = [
   { name: 'Asha Rani', age: 34, last: '3 Dec · Fever', phone: '98••• •1234' },
@@ -69,7 +70,7 @@ export default function DemoClinic() {
     supabase.rpc('sehat_event_demo', { p_token: token ?? '' }).then(({ data }) => {
       const r = (data as Info[] | null)?.[0]
       setInfo(r ?? null)
-      if (r) setTab(r.vertical === 'pharmacy' ? 'stock' : r.vertical === 'lab' ? 'orders' : 'queue')
+      if (r) setTab('solutions')
     })
   }, [token])
   useEffect(() => { qrDataUrl(window.location.href, 300).then(setQr).catch(() => undefined) }, [])
@@ -78,6 +79,7 @@ export default function DemoClinic() {
     if (!info) return []
     const v = info.vertical
     return [
+      ['solutions', 'Solutions'],
       ...(v === 'pharmacy' ? [['stock', 'Stock']] : v === 'lab' ? [['orders', 'Orders']] : [['queue', 'Queue'], ['patients', 'Patients']]),
       ['billing', 'Billing'],
       ...(v === 'hospital' ? [['beds', 'Beds']] : []),
@@ -120,6 +122,10 @@ export default function DemoClinic() {
       </nav>
 
       <main className="max-w-3xl mx-auto p-4 space-y-4">
+        {tab === 'solutions' && (
+          <SolutionsView profile={{ doctor: info.doctor, clinic: info.clinic, where: [info.speciality, info.city].filter(Boolean).join(' · ') || 'Your speciality · your city' }} gaps={info.gaps ?? []} onOpenTab={t => { setTab(t); window.scrollTo({ top: 0 }) }} hasTab={t => tabs.some(([id]) => id === t)} />
+        )}
+
         {tab === 'queue' && (
           <>
             <Card>

@@ -46,7 +46,7 @@ export type MockKind =
   | 'rxwait' | 'stock' | 'pharmbill'
   | 'laborder' | 'labreport'
   | 'refer' | 'ledger'
-  | 'abha' | 'share' | 'places' | 'placebook' | 'invite' | 'invited' | 'network'
+  | 'abha' | 'share' | 'places' | 'placebook' | 'invite' | 'invited' | 'network' | 'site' | 'surgery' | 'autoset' | 'intl' | 'record'
 
 export function Mock({ kind }: { kind: MockKind }) {
   const P = useContext(ProfileCtx)
@@ -166,6 +166,34 @@ export function Mock({ kind }: { kind: MockKind }) {
       <Row a="Apollo Hospital" b="Hospital" c={<Pill tone="amber">Invited</Pill>} />
       <Row a="Dr. Verma" b="Doctor" c={<Pill tone="amber">Invited</Pill>} />
       <Btn>Invite another</Btn></Phone>)
+    case 'site': return (<Phone title={P.clinic}>
+      <div style={{ fontWeight: 800, fontSize: 15 }}>{P.clinic}</div>
+      <div style={{ color: MUTED, marginBottom: 8 }}>{P.where}</div>
+      <Box><b>Open today</b><div style={{ color: MUTED }}>10 am – 6 pm · Mon to Sat</div></Box>
+      <Box><b>{P.doctor}</b><div style={{ color: MUTED }}>Consultation · reviews · procedures</div></Box>
+      <Btn>Book on WhatsApp</Btn></Phone>)
+    case 'surgery': return (<Phone title="Planned surgery">
+      <Row a="Cataract · Ramesh K." b="Fri 9 am" c={<Pill tone="teal">Planned</Pill>} />
+      <div style={{ marginTop: 8, fontWeight: 700 }}>Messages to the patient</div>
+      <Row a="Day before: instructions" c={<Pill tone="green">Scheduled</Pill>} />
+      <Row a="After: care advice" c={<Pill tone="green">Scheduled</Pill>} />
+      <Btn>Reschedule or cancel</Btn></Phone>)
+    case 'autoset': return (<Phone title="Automatic messages">
+      <Row a="Welcome message" c={<Pill tone="green">On</Pill>} />
+      <Row a="Prescription and bill after the visit" c={<Pill tone="green">On</Pill>} />
+      <Row a="Follow-up reminder" c={<Pill tone="green">On</Pill>} />
+      <Row a="Thank-you and rating" c={<Pill tone="gray">Off</Pill>} />
+      <div style={{ marginTop: 8, color: MUTED }}>You decide what goes out.</div></Phone>)
+    case 'intl': return (<Phone title="International enquiry">
+      <Box><b>Knee replacement</b><div style={{ color: MUTED }}>Patient from Kenya · enquiry received</div></Box>
+      <Row a="Medical report" c={<Pill tone="green">Received</Pill>} />
+      <Row a="Quote from your hospital" c={<Pill tone="amber">Waiting for you</Pill>} />
+      <Row a="Travel plan" c={<Pill tone="gray">Next</Pill>} />
+      <Btn>Send quote</Btn></Phone>)
+    case 'record': return (<Phone title="Priya S. · record">
+      <Row a="Visits" b="6" /><Row a="Prescriptions" b="6" /><Row a="Bills" b="₹4,200" /><Row a="Reports" b="3" />
+      <div style={{ marginTop: 8, display: 'flex', gap: 6 }}><Pill tone="green">ABHA linked</Pill></div>
+      <Btn>Open full history</Btn></Phone>)
     case 'placebook': return (<Phone title={`Book · ${P.doctor}`}>
       <H>Choose a day</H>
       <Row a="Tue · City Hospital" b="10 am – 1 pm" c={<Pill tone="green">Open</Pill>} />
