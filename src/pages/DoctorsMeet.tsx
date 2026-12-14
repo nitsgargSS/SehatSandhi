@@ -6,7 +6,7 @@ import SiteFooter from '../components/SiteFooter'
 import { phoneProblem } from '../lib/credentials'
 import PhoneError from '../components/PhoneError'
 import { CALL_NUMBER } from '../types'
-import MeetStory from './meet/MeetStory'
+import SolutionsView from './meet/SolutionsView'
 import { SOLUTIONS } from './meet/solutions'
 import { DEFAULT_PROFILE, type MockProfile } from './meet/Mocks'
 
@@ -54,21 +54,13 @@ export default function DoctorsMeet() {
   const q = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search)
   const [f, setF] = useState<F>({ ...empty, name: (q.get('name') ?? '').slice(0, 100), phone: (q.get('phone') ?? '').slice(0, 15) })
   const source = (q.get('ref') ?? '').slice(0, 40)
-  // The walkthrough is drawn with the doctor's own name and clinic once they have typed them, and opens on the
-  // path that fits what they run.
+  // The walkthrough is drawn with the doctor's own name and clinic once they have typed them, 
   const profile: MockProfile = useMemo(() => {
     const n = f.name.trim().replace(/^dr\.?\s+/i, '')
     if (n.length < 2) return DEFAULT_PROFILE
     const doctor = `Dr. ${n}`
     return { doctor, clinic: f.clinic_name.trim() || `${doctor}’s Clinic`, where: [f.speciality.trim(), f.city.trim()].filter(Boolean).join(' · ') || DEFAULT_PROFILE.where }
   }, [f.name, f.clinic_name, f.speciality, f.city])
-  const startPath = useMemo(() => {
-    const t = `${f.clinic_name} ${f.speciality}`.toLowerCase()
-    if (/pharm|medical store|chemist/.test(t)) return 'pharmacy'
-    if (/lab|patholog|diagnos|scan|imaging/.test(t)) return 'lab'
-    if ((Number(f.beds) || 0) > 0 || /hospital/.test(t)) return 'hospital'
-    return 'clinic'
-  }, [f.clinic_name, f.speciality, f.beds])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [done, setDone] = useState(false)
@@ -129,8 +121,7 @@ export default function DoctorsMeet() {
             <p className="text-xs text-gray-400 mt-4">You can fill this form again with the same mobile number to change an answer.</p>
           </div>
           <div className="max-w-4xl mt-10">
-            <h2 className="text-xl font-bold text-navy-700 mb-3">While you wait: see how it works</h2>
-            <MeetStory start={startPath} profile={profile} />
+            <SolutionsView profile={profile} gaps={f.gaps} onOpenTab={() => undefined} hasTab={() => false} />
           </div>
         </PageShell>
         <SiteFooter />
@@ -163,31 +154,8 @@ export default function DoctorsMeet() {
           </section>
 
           <section className="mb-10">
-            <h2 className="text-2xl font-bold text-navy-700 mb-1">See how it works</h2>
-            <p className="text-gray-500 mb-4">Pick what you run. It plays through a day, step by step.</p>
-            <MeetStory start={startPath} profile={profile} />
-          </section>
-
-          <section className="mb-10 card">
-            <h2 className="text-2xl font-bold text-navy-700 mb-1">Ready for digital health (ABHA / ABDM)</h2>
-            <p className="text-gray-600">ABHA creation, linking and sharing are built and in testing on the government’s sandbox. Your patients will be able to create or link their ABHA at your desk with their own OTP, and share their details to register by scanning your QR.</p>
-            <p className="text-xs text-gray-400 mt-2">Testing is in progress. We will tell you here and at the meet when it moves forward.</p>
-          </section>
-
-          <section className="mb-10">
-            <h2 className="text-2xl font-bold text-navy-700 mb-3">What you get</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-              {[
-                ['Fill my clinic', 'A page and QR poster of your own, WhatsApp booking, and reminders that bring patients back.'],
-                ['Run it without paperwork', 'Queue, prescriptions, bills and day-end collection in one place.'],
-                ['Run my small hospital', 'Beds, ward medicines, pharmacy, lab and discharge, joined up.'],
-                ['Practise at several places', 'Sit at more than one hospital or clinic? Set your days, hours and fee for each place. Patients book the right place and time, and you are never double-booked across places.'],
-                ['Speak your patients’ language', 'The WhatsApp assistant works in Hindi, with English alongside, for patients who prefer Hindi.'],
-                ['Work with other labs and hospitals', 'Send tests to a partner lab and keep a clear ledger between you.'],
-              ].map(([t, d]) => (
-                <div key={t} className="card"><b className="text-navy-700">{t}</b><p className="text-gray-600 mt-1">{d}</p></div>
-              ))}
-            </div>
+            <SolutionsView profile={profile} gaps={f.gaps} onOpenTab={() => undefined} hasTab={() => false} />
+            <a href="#register" className="btn-teal mt-5 inline-flex">Register for the meet</a>
           </section>
         </div>
 
