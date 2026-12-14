@@ -22,6 +22,12 @@ export default function SolutionsView({ profile, gaps, onOpenTab, hasTab }: { pr
 
   return (
     <div className="space-y-4">
+      {hasTab('yours') && (
+        <button onClick={() => onOpenTab('yours')} className="w-full text-left bg-teal-50 border border-teal-200 rounded-2xl p-4">
+          <b className="text-navy-700">Make this demo yours</b>
+          <span className="block text-sm text-gray-600">Add your hours, fee and services, and tell us how you run today. It takes a few minutes, and the demo shows your own details.</span>
+        </button>
+      )}
       <div>
         <h2 className="text-xl font-bold text-navy-700">What do you want to fix?</h2>
         <p className="text-sm text-gray-500">Pick a problem. We show how it works for {profile.clinic}.</p>

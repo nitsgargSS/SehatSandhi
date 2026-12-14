@@ -13,7 +13,7 @@ type Lead = {
   rate_ease: number | null; rate_speed: number | null; rate_support: number | null; rate_price: number | null
   gaps: string[]; gaps_other: string | null; wishes: string | null; interests: string[]; question: string | null
   marketing_channels: string[]; marketing_tool: string | null; marketing_wish: string | null
-  attending: string | null; guests: number | null; source: string | null; checked_in_at: string | null; business_id: string | null; demo_token: string
+  attending: string | null; guests: number | null; source: string | null; checked_in_at: string | null; business_id: string | null; demo_token: string; profile: { hours?: string; fee?: number; services?: { name: string; fee: number }[] } | null
   status: string; notes: string | null
 }
 const STATUSES: [string, string][] = [
@@ -62,9 +62,9 @@ export default function EventLeadsPanel() {
   }
   const inviteText = (r: Lead) => `Hello ${r.name.replace(/^dr\.?\s+/i, 'Dr. ')}, your Sehatsandhi clinic demo${r.clinic_name ? ` for ${r.clinic_name}` : ''} is ready. No sign-in needed: ${window.location.origin}/demo/${r.demo_token} . See you at the meet.`
   const exportCsv = () => {
-    const head = ['Registered', 'Attending', 'Arrived', 'Guests', 'Source', 'Name', 'Mobile', 'Email', 'Speciality', 'Clinic', 'City', 'Doctors', 'Staff', 'Beds', 'Uses', 'Software', 'Years', 'Ease', 'Speed', 'Support', 'Price', 'Gaps', 'Other gap', 'Wishes', 'Marketing channels', 'Marketing tool', 'Marketing wish', 'Wants', 'Question', 'Status', 'Notes']
+    const head = ['Registered', 'Attending', 'Arrived', 'Guests', 'Source', 'Name', 'Mobile', 'Email', 'Speciality', 'Clinic', 'City', 'Doctors', 'Staff', 'Beds', 'Uses', 'Software', 'Years', 'Ease', 'Speed', 'Support', 'Price', 'Gaps', 'Other gap', 'Wishes', 'Hours', 'Consultation fee', 'Services', 'Marketing channels', 'Marketing tool', 'Marketing wish', 'Wants', 'Question', 'Status', 'Notes']
     const lines = [head.map(csvCell).join(',')].concat(shown.map(r => [r.created_at.slice(0, 16).replace('T', ' '), r.attending, r.checked_in_at ? 'yes' : '', r.guests, r.source, r.name, `+${r.phone}`, r.email, r.speciality, r.clinic_name, r.city, r.doctors, r.staff, r.beds,
-      r.current_system, r.system_name, r.years_using, r.rate_ease, r.rate_speed, r.rate_support, r.rate_price, r.gaps.join('; '), r.gaps_other, r.wishes, r.marketing_channels.join('; '), r.marketing_tool, r.marketing_wish, r.interests.join('; '), r.question, r.status, r.notes].map(csvCell).join(',')))
+      r.current_system, r.system_name, r.years_using, r.rate_ease, r.rate_speed, r.rate_support, r.rate_price, r.gaps.join('; '), r.gaps_other, r.wishes, r.profile?.hours, r.profile?.fee, (r.profile?.services ?? []).map(x => `${x.name} ${x.fee}`).join('; '), r.marketing_channels.join('; '), r.marketing_tool, r.marketing_wish, r.interests.join('; '), r.question, r.status, r.notes].map(csvCell).join(',')))
     const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
     const a = document.createElement('a'); a.href = url; a.download = 'doctors-meet-registrations.csv'; a.click(); URL.revokeObjectURL(url)
   }
@@ -113,6 +113,7 @@ export default function EventLeadsPanel() {
             </div>
             {open === r.id && (
               <div className="mt-3 text-sm space-y-1 text-gray-700">
+                {(r.profile?.hours || r.profile?.fee || r.profile?.services?.length) ? <div>Clinic: {r.profile?.hours ?? '—'}{r.profile?.fee ? ` · consultation ₹${r.profile.fee}` : ''}{r.profile?.services?.length ? ` · ${r.profile.services.map(x => `${x.name} ₹${x.fee}`).join(', ')}` : ''}</div> : null}
                 <div>Doctors {r.doctors ?? '—'} · Staff {r.staff ?? '—'} · Beds {r.beds ?? '—'}{r.email ? ` · ${r.email}` : ''}</div>
                 <div>Uses: <b>{r.current_system ?? '—'}</b>{r.system_name ? ` (${r.system_name}${r.years_using != null ? `, ${r.years_using}y` : ''})` : ''}
                   {r.rate_ease != null || r.rate_speed != null || r.rate_support != null || r.rate_price != null ? ` · ease ${r.rate_ease ?? '–'}, speed ${r.rate_speed ?? '–'}, support ${r.rate_support ?? '–'}, price ${r.rate_price ?? '–'}` : ''}</div>

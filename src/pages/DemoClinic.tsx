@@ -5,12 +5,13 @@ import { supabase } from '../lib/supabase'
 import { qrDataUrl } from '../lib/qr'
 import { CALL_NUMBER } from '../types'
 import SolutionsView from './meet/SolutionsView'
+import MakeItYours, { type Profile } from './meet/MakeItYours'
 
 // A doctor's own demo (0372): their name and clinic, sample patients, nothing saved, no login. Opened from
 // the link they get after registering for the doctors' meet. Their real account is created only when they
 // decide to start registration. Not for search engines.
 
-type Info = { doctor: string; clinic: string; speciality: string | null; city: string | null; beds: number | null; vertical: 'clinic' | 'hospital' | 'pharmacy' | 'lab'; gaps: string[] | null }
+type Info = { doctor: string; clinic: string; speciality: string | null; city: string | null; beds: number | null; vertical: 'clinic' | 'hospital' | 'pharmacy' | 'lab'; gaps: string[] | null; profile: Profile | null }
 
 const PEOPLE: { name: string; age: number; last: string; phone: string }[] = [
   { name: 'Asha Rani', age: 34, last: '3 Dec · Fever', phone: '98••• •1234' },
@@ -66,20 +67,15 @@ export default function DemoClinic() {
     const m = document.createElement('meta'); m.name = 'robots'; m.content = 'noindex, nofollow'; document.head.appendChild(m)
     return () => { m.remove() }
   }, [])
-  useEffect(() => {
-    supabase.rpc('sehat_event_demo', { p_token: token ?? '' }).then(({ data }) => {
-      const r = (data as Info[] | null)?.[0]
-      setInfo(r ?? null)
-      if (r) setTab('solutions')
-    })
-  }, [token])
+  const reload = () => supabase.rpc('sehat_event_demo', { p_token: token ?? '' }).then(({ data }) => { const r = (data as Info[] | null)?.[0]; setInfo(r ?? null); return r })
+  useEffect(() => { void reload().then(r => { if (r) setTab('solutions') }) }, [token]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { qrDataUrl(window.location.href, 300).then(setQr).catch(() => undefined) }, [])
 
   const tabs = useMemo(() => {
     if (!info) return []
     const v = info.vertical
     return [
-      ['solutions', 'Solutions'],
+      ['solutions', 'Solutions'], ['yours', 'Make it yours'],
       ...(v === 'pharmacy' ? [['stock', 'Stock']] : v === 'lab' ? [['orders', 'Orders']] : [['queue', 'Queue'], ['patients', 'Patients']]),
       ['billing', 'Billing'],
       ...(v === 'hospital' ? [['beds', 'Beds']] : []),
@@ -97,7 +93,8 @@ export default function DemoClinic() {
     return q.map(x => (x.status === 'in' ? { ...x, status: 'done' as const } : x === next ? { ...x, status: 'in' as const } : x))
   })
   const addWalk = () => { const n = walkName.trim(); if (!n) return; setQueue(q => [...q, { id: q.length + 1, name: n.slice(0, 40), status: 'waiting', via: 'Walk-in' }]); setWalkName('') }
-  const services = SERVICES[info.vertical]
+  const mine = info.profile?.services?.length ? info.profile.services.map(x => [x.name, x.fee] as [string, number]) : null
+  const services: [string, number][] = mine ?? (info.profile?.fee ? SERVICES[info.vertical].map(([n, f], i) => (i === 0 ? [n, info.profile!.fee as number] as [string, number] : [n, f] as [string, number])) : SERVICES[info.vertical])
   const total = services.filter(([n]) => chosen.includes(n)).reduce((s, [, f]) => s + f, 0)
   const collect = () => { if (!total) return; setBills(b => [{ name: billFor, total, mode }, ...b]); setChosen([]) }
   const tag = { waiting: 'bg-amber-100 text-amber-700', in: 'bg-green-100 text-green-700', done: 'bg-gray-100 text-gray-500' }
@@ -125,6 +122,8 @@ export default function DemoClinic() {
         {tab === 'solutions' && (
           <SolutionsView profile={{ doctor: info.doctor, clinic: info.clinic, where: [info.speciality, info.city].filter(Boolean).join(' · ') || 'Your speciality · your city' }} gaps={info.gaps ?? []} onOpenTab={t => { setTab(t); window.scrollTo({ top: 0 }) }} hasTab={t => tabs.some(([id]) => id === t)} />
         )}
+
+        {tab === 'yours' && <MakeItYours token={token ?? ''} profile={info.profile ?? {}} vertical={info.vertical} onSaved={() => void reload()} />}
 
         {tab === 'queue' && (
           <>
@@ -239,7 +238,10 @@ export default function DemoClinic() {
             <div className="text-xs uppercase tracking-wide text-gray-400">How patients see you</div>
             <h2 className="text-2xl font-bold text-navy-700 mt-1">{info.clinic}</h2>
             <p className="text-gray-600">{[info.speciality, info.city].filter(Boolean).join(' · ') || 'Your speciality and city'}</p>
-            <p className="text-gray-600 mt-3">{info.doctor} sees patients Monday to Saturday. Book a visit on WhatsApp, or scan the QR code at the clinic.</p>
+            <p className="text-gray-600 mt-3">{info.doctor} sees patients {info.profile?.hours ? info.profile.hours : 'Monday to Saturday'}. Book a visit on WhatsApp, or scan the QR code at the clinic.</p>
+            {(info.profile?.fee || info.profile?.services?.length) ? (
+              <div className="mt-3 text-sm text-gray-700">{info.profile?.fee ? <div>Consultation: <b>{rs(info.profile.fee)}</b></div> : null}{info.profile?.services?.map(x => <div key={x.name}>{x.name}: <b>{rs(x.fee)}</b></div>)}</div>
+            ) : null}
             <div className="mt-3 inline-flex items-center gap-2 bg-green-600 text-white rounded-lg px-4 py-2 text-sm font-semibold"><MessageCircle className="w-4 h-4" /> Book on WhatsApp</div>
             <p className="text-xs text-gray-400 mt-3">A page like this, with your own photo, hours and services, goes live when you start.</p>
           </Card>
