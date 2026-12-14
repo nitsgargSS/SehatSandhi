@@ -1,4 +1,9 @@
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
+
+// Who the screens are drawn for. A doctor who has typed their name sees their own name and clinic.
+export type MockProfile = { doctor: string; clinic: string; where: string }
+export const DEFAULT_PROFILE: MockProfile = { doctor: 'Dr. Sharma', clinic: 'Dr. Sharma’s Clinic', where: 'Eye · Indore' }
+export const ProfileCtx = createContext<MockProfile>(DEFAULT_PROFILE)
 
 // Illustrated app screens for the doctors' meet page. They mirror what the app really does, with made-up
 // names and numbers (no real patient or clinic data). Each is drawn for a ~250px-wide phone.
@@ -41,15 +46,16 @@ export type MockKind =
   | 'rxwait' | 'stock' | 'pharmbill'
   | 'laborder' | 'labreport'
   | 'refer' | 'ledger'
-  | 'abha' | 'share' | 'places' | 'placebook' | 'invite' | 'invited' | 'network'
+  | 'abha' | 'share' | 'places' | 'placebook' | 'invite' | 'invited' | 'network' | 'site' | 'surgery' | 'autoset' | 'intl' | 'record'
 
 export function Mock({ kind }: { kind: MockKind }) {
+  const P = useContext(ProfileCtx)
   switch (kind) {
-    case 'qr': return (<Phone title="Dr. Sharma’s Clinic">
+    case 'qr': return (<Phone title={P.clinic}>
       <div style={{ textAlign: 'center' }}>
         <div style={{ width: 140, height: 140, margin: '6px auto 10px', background: `repeating-conic-gradient(#111 0% 25%, #fff 0% 50%) 0 / 14px 14px`, border: '8px solid #fff', outline: `1px solid ${LINE}` }} />
         <H>Scan to book or check in</H>
-        <div style={{ color: MUTED }}>Eye · Indore<br />Mon–Sat, 10 am – 6 pm</div>
+        <div style={{ color: MUTED }}>{P.where}<br />Mon–Sat, 10 am – 6 pm</div>
         <Btn>Message us on WhatsApp</Btn>
       </div></Phone>)
     case 'chat': return (<Phone title="WhatsApp · Sehatsandhi">
@@ -80,7 +86,7 @@ export function Mock({ kind }: { kind: MockKind }) {
       <Btn>Collect and send receipt</Btn></Phone>)
     case 'remind': return (<Phone title="WhatsApp · follow-up">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-        <Bubble>Hello Priya, at your last visit Dr. Sharma of Dr. Sharma’s Clinic advised a follow-up visit on Friday. This is a reminder of that follow-up. Reply to this message if you need to change the date.</Bubble>
+        <Bubble>Hello Priya, at your last visit {P.doctor} of {P.clinic} advised a follow-up visit on Friday. This is a reminder of that follow-up. Reply to this message if you need to change the date.</Bubble>
         <Bubble me>Thank you</Bubble>
       </div></Phone>)
     case 'beds': return (<Phone title="Beds · Ward A">
@@ -102,8 +108,8 @@ export function Mock({ kind }: { kind: MockKind }) {
       <Box><b>Go home on</b><div>Drops 4×/day · Review in 1 week</div></Box>
       <Btn>Print or send</Btn></Phone>)
     case 'rxwait': return (<Phone title="Prescriptions waiting">
-      <Row a="Priya S." b="Dr. Sharma" c={<Pill tone="amber">New</Pill>} />
-      <Row a="Asha R." b="Dr. Sharma" c={<Pill tone="amber">New</Pill>} />
+      <Row a="Priya S." b={P.doctor} c={<Pill tone="amber">New</Pill>} />
+      <Row a="Asha R." b={P.doctor} c={<Pill tone="amber">New</Pill>} />
       <Row a="Mohan L." b="Dr. Verma" c={<Pill tone="green">Billed</Pill>} />
       <Btn>Open and make the bill</Btn></Phone>)
     case 'stock': return (<Phone title="Stock">
@@ -114,7 +120,7 @@ export function Mock({ kind }: { kind: MockKind }) {
       <Row a="Lubricant drops × 1" b="₹180" /><Row a="Antibiotic drops × 1" b="₹95" />
       <Row a={<b>Total</b>} b={<b>₹275</b>} /><Btn>Bill and print</Btn></Phone>)
     case 'laborder': return (<Phone title="Lab · orders">
-      <Row a="CBC · Priya S." b="Dr. Sharma" c={<Pill tone="amber">Sample</Pill>} />
+      <Row a="CBC · Priya S." b={P.doctor} c={<Pill tone="amber">Sample</Pill>} />
       <Row a="Sugar fasting · Asha R." b="Walk-in" c={<Pill tone="amber">Sample</Pill>} />
       <Row a="Lipid profile · Mohan L." b="Dr. Verma" c={<Pill tone="green">Done</Pill>} />
       <Btn>Enter results</Btn></Phone>)
@@ -139,8 +145,8 @@ export function Mock({ kind }: { kind: MockKind }) {
       <Box><b>Patient scans your counter QR</b><div style={{ color: MUTED }}>Name, ABHA and mobile reach the desk</div></Box>
       <Row a="Priya S." c={<Pill tone="green">Registered</Pill>} />
       <div style={{ marginTop: 8, color: MUTED }}>No form to fill at the desk.</div></Phone>)
-    case 'places': return (<Phone title="Schedule · Dr. Mehta">
-      <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}><Pill tone="teal">City Hospital</Pill><Pill tone="gray">Mehta Clinic</Pill></div>
+    case 'places': return (<Phone title={`Schedule · ${P.doctor}`}>
+      <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}><Pill tone="teal">City Hospital</Pill><Pill tone="gray">{P.clinic}</Pill></div>
       <Box><b>Tuesday</b><div style={{ color: MUTED }}>10 am – 1 pm · 60-minute windows</div><div style={{ color: MUTED }}>Up to 12 patients per window</div></Box>
       <Box><b>Fee here</b><div style={{ color: MUTED }}>₹800 (set separately for each place)</div></Box>
       <Btn>Save hours for City Hospital</Btn></Phone>)
@@ -150,9 +156,9 @@ export function Mock({ kind }: { kind: MockKind }) {
       <div style={{ color: MUTED }}>They get a link on WhatsApp with your name on it.</div><Btn>Send invite on WhatsApp</Btn></Phone>)
     case 'invited': return (<Phone title="WhatsApp">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-        <Bubble>Dr. Mehta invites City Pathology Lab to join Sehatsandhi. Your first month is free.<br /><span style={{ color: TEAL, fontWeight: 700 }}>Join in two minutes →</span></Bubble>
+        <Bubble>{P.doctor} invites City Pathology Lab to join Sehatsandhi. Your first month is free.<br /><span style={{ color: TEAL, fontWeight: 700 }}>Join in two minutes →</span></Bubble>
         <Bubble me>Joined</Bubble>
-        <Bubble>✅ You are connected with Dr. Mehta. Tests can now be sent to you.</Bubble>
+        <Bubble>✅ You are connected with {P.doctor}. Tests can now be sent to you.</Bubble>
       </div></Phone>)
     case 'network': return (<Phone title="My network">
       <Row a="City Pathology Lab" b="Lab" c={<Pill tone="green">Connected</Pill>} />
@@ -160,11 +166,39 @@ export function Mock({ kind }: { kind: MockKind }) {
       <Row a="Apollo Hospital" b="Hospital" c={<Pill tone="amber">Invited</Pill>} />
       <Row a="Dr. Verma" b="Doctor" c={<Pill tone="amber">Invited</Pill>} />
       <Btn>Invite another</Btn></Phone>)
-    case 'placebook': return (<Phone title="Book · Dr. Mehta">
+    case 'site': return (<Phone title={P.clinic}>
+      <div style={{ fontWeight: 800, fontSize: 15 }}>{P.clinic}</div>
+      <div style={{ color: MUTED, marginBottom: 8 }}>{P.where}</div>
+      <Box><b>Open today</b><div style={{ color: MUTED }}>10 am – 6 pm · Mon to Sat</div></Box>
+      <Box><b>{P.doctor}</b><div style={{ color: MUTED }}>Consultation · reviews · procedures</div></Box>
+      <Btn>Book on WhatsApp</Btn></Phone>)
+    case 'surgery': return (<Phone title="Planned surgery">
+      <Row a="Cataract · Ramesh K." b="Fri 9 am" c={<Pill tone="teal">Planned</Pill>} />
+      <div style={{ marginTop: 8, fontWeight: 700 }}>Messages to the patient</div>
+      <Row a="Day before: instructions" c={<Pill tone="green">Scheduled</Pill>} />
+      <Row a="After: care advice" c={<Pill tone="green">Scheduled</Pill>} />
+      <Btn>Reschedule or cancel</Btn></Phone>)
+    case 'autoset': return (<Phone title="Automatic messages">
+      <Row a="Welcome message" c={<Pill tone="green">On</Pill>} />
+      <Row a="Prescription and bill after the visit" c={<Pill tone="green">On</Pill>} />
+      <Row a="Follow-up reminder" c={<Pill tone="green">On</Pill>} />
+      <Row a="Thank-you and rating" c={<Pill tone="gray">Off</Pill>} />
+      <div style={{ marginTop: 8, color: MUTED }}>You decide what goes out.</div></Phone>)
+    case 'intl': return (<Phone title="International enquiry">
+      <Box><b>Knee replacement</b><div style={{ color: MUTED }}>Patient from Kenya · enquiry received</div></Box>
+      <Row a="Medical report" c={<Pill tone="green">Received</Pill>} />
+      <Row a="Quote from your hospital" c={<Pill tone="amber">Waiting for you</Pill>} />
+      <Row a="Travel plan" c={<Pill tone="gray">Next</Pill>} />
+      <Btn>Send quote</Btn></Phone>)
+    case 'record': return (<Phone title="Priya S. · record">
+      <Row a="Visits" b="6" /><Row a="Prescriptions" b="6" /><Row a="Bills" b="₹4,200" /><Row a="Reports" b="3" />
+      <div style={{ marginTop: 8, display: 'flex', gap: 6 }}><Pill tone="green">ABHA linked</Pill></div>
+      <Btn>Open full history</Btn></Phone>)
+    case 'placebook': return (<Phone title={`Book · ${P.doctor}`}>
       <H>Choose a day</H>
       <Row a="Tue · City Hospital" b="10 am – 1 pm" c={<Pill tone="green">Open</Pill>} />
-      <Row a="Thu · Mehta Clinic" b="5 pm – 8 pm" c={<Pill tone="green">Open</Pill>} />
-      <Row a="Tue at Mehta Clinic" b="not offered" c={<Pill tone="gray">Closed</Pill>} />
+      <Row a={`Thu · ${P.clinic}`} b="5 pm – 8 pm" c={<Pill tone="green">Open</Pill>} />
+      <Row a={`Tue at ${P.clinic}`} b="not offered" c={<Pill tone="gray">Closed</Pill>} />
       <div style={{ marginTop: 8, color: MUTED }}>The patient is told which building to go to.</div></Phone>)
   }
 }
