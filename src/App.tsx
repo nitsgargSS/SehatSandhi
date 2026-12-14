@@ -170,7 +170,7 @@ const AdminGuard = ({ children }: { children: React.ReactNode }) => {
 // reason with sharper consequences — that page has its own "Book on WhatsApp"
 // button, and a demo derails completely if the presenter taps the floater and
 // gets bounced out to real WhatsApp mid-walkthrough.
-const FLOAT_HIDDEN_PATHS = ['/business/register', '/doctor/register', '/business/booking-demo']
+const FLOAT_HIDDEN_PATHS = ['/business/register', '/doctor/register', '/business/booking-demo', '/meet/wall']
 
 // One page_view per route change. Placed inside the router so it sees client
 // navigations, which never reload the page and would otherwise go uncounted.
