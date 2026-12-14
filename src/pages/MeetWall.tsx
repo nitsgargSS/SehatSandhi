@@ -21,9 +21,11 @@ export default function MeetWall() {
     return () => { live = false; window.clearInterval(t) }
   }, [])
   return (
-    <div style={{ minHeight: '100vh', background: '#0f172a', color: '#fff', padding: '3vw', display: 'flex', gap: '3vw' }}>
+    <div className="wall" style={{ minHeight: '100vh', background: '#0f172a', color: '#fff', padding: '3vw', display: 'flex', gap: '3vw' }}>
+      {/* A phone stacks it: the questions first, the QR code centred under them. A big screen keeps them side by side. */}
+      <style>{`@media (max-width: 760px) { .wall { flex-direction: column !important; padding: 20px !important; gap: 24px !important; } .wall-qr { width: 100% !important; max-width: 280px; margin: 0 auto; } }`}</style>
       <div style={{ flex: 1 }}>
-        <h1 style={{ fontSize: 'clamp(28px, 3.4vw, 52px)', fontWeight: 800, marginBottom: 24 }}>Your questions</h1>
+        <h1 style={{ fontSize: 'clamp(26px, 3.4vw, 52px)', fontWeight: 800, marginBottom: 16 }}>Your questions</h1>
         {rows.length === 0 && <p style={{ fontSize: 'clamp(18px, 2vw, 30px)', opacity: .7 }}>Scan the code and ask us anything. The questions we pick appear here.</p>}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {rows.map((r, n) => (
@@ -34,7 +36,7 @@ export default function MeetWall() {
           ))}
         </div>
       </div>
-      <div style={{ width: '24vw', minWidth: 220, textAlign: 'center' }}>
+      <div className="wall-qr" style={{ width: '24vw', minWidth: 220, textAlign: 'center' }}>
         {qr && <img src={qr} alt="Scan to ask a question" style={{ width: '100%', background: '#fff', borderRadius: 16, padding: 12 }} />}
         <p style={{ fontSize: 'clamp(16px, 1.6vw, 24px)', marginTop: 12 }}>Scan to ask a question</p>
       </div>
