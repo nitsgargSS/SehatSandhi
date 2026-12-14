@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase'
+import EventCheckin from './EventCheckin'
+import EventQuestions from './EventQuestions'
 
 // 0367: the doctors' meet registrations and survey answers. Admin only (the table is not readable
 // any other way). Set a status as you work through them; notes are for the team.
@@ -11,6 +13,7 @@ type Lead = {
   rate_ease: number | null; rate_speed: number | null; rate_support: number | null; rate_price: number | null
   gaps: string[]; gaps_other: string | null; wishes: string | null; interests: string[]; question: string | null
   marketing_channels: string[]; marketing_tool: string | null; marketing_wish: string | null
+  attending: string | null; guests: number | null; source: string | null; checked_in_at: string | null
   status: string; notes: string | null
 }
 const STATUSES: [string, string][] = [
@@ -18,6 +21,7 @@ const STATUSES: [string, string][] = [
 ]
 const GAP_LABEL: Record<string, string> = { queue: 'Queue', billing: 'Billing', records: 'Records', followup: 'Follow-ups', pharmacy: 'Pharmacy', lab: 'Lab', reach: 'Reaching patients', abha: 'ABHA', reports: 'Reports', staff: 'Staff' }
 const CH_LABEL: Record<string, string> = { website: 'Own website', google: 'Google profile', social: 'Facebook/Instagram', whatsapp: 'WhatsApp', listing: 'Listings', ads: 'Paid ads', none: 'None' }
+const ATT_LABEL: Record<string, string> = { yes: 'Attending', maybe: 'Maybe', no: 'Cannot make it' }
 const INT_LABEL: Record<string, string> = { demo: 'Demo', free_month: 'Free month', setup_for_me: 'Set up for me', quote: 'Price', abha_updates: 'ABHA updates' }
 
 // A cell starting = + - @ would run as a formula in a spreadsheet: mark it as text.
@@ -28,7 +32,9 @@ export default function EventLeadsPanel() {
   const [err, setErr] = useState('')
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('')
+  const [att, setAtt] = useState('')
   const [open, setOpen] = useState<string | null>(null)
+  const [view, setView] = useState<'list' | 'checkin' | 'questions'>('list')
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('sehat_admin_event_leads', { p_event: 'doctors-meet' })
@@ -38,7 +44,7 @@ export default function EventLeadsPanel() {
   useEffect(() => { void load() }, [load])
 
   const shown = useMemo(() => rows.filter(r =>
-    (!status || r.status === status) &&
+    (!status || r.status === status) && (!att || (r.attending ?? 'none') === att) &&
     (!q.trim() || [r.name, r.phone, r.clinic_name, r.city, r.speciality].some(x => (x ?? '').toLowerCase().includes(q.trim().toLowerCase())))), [rows, q, status])
 
   const update = async (id: string, st: string, notes?: string) => {
@@ -47,21 +53,35 @@ export default function EventLeadsPanel() {
     await load()
   }
   const exportCsv = () => {
-    const head = ['Registered', 'Name', 'Mobile', 'Email', 'Speciality', 'Clinic', 'City', 'Doctors', 'Staff', 'Beds', 'Uses', 'Software', 'Years', 'Ease', 'Speed', 'Support', 'Price', 'Gaps', 'Other gap', 'Wishes', 'Marketing channels', 'Marketing tool', 'Marketing wish', 'Wants', 'Question', 'Status', 'Notes']
-    const lines = [head.map(csvCell).join(',')].concat(shown.map(r => [r.created_at.slice(0, 16).replace('T', ' '), r.name, `+${r.phone}`, r.email, r.speciality, r.clinic_name, r.city, r.doctors, r.staff, r.beds,
+    const head = ['Registered', 'Attending', 'Arrived', 'Guests', 'Source', 'Name', 'Mobile', 'Email', 'Speciality', 'Clinic', 'City', 'Doctors', 'Staff', 'Beds', 'Uses', 'Software', 'Years', 'Ease', 'Speed', 'Support', 'Price', 'Gaps', 'Other gap', 'Wishes', 'Marketing channels', 'Marketing tool', 'Marketing wish', 'Wants', 'Question', 'Status', 'Notes']
+    const lines = [head.map(csvCell).join(',')].concat(shown.map(r => [r.created_at.slice(0, 16).replace('T', ' '), r.attending, r.checked_in_at ? 'yes' : '', r.guests, r.source, r.name, `+${r.phone}`, r.email, r.speciality, r.clinic_name, r.city, r.doctors, r.staff, r.beds,
       r.current_system, r.system_name, r.years_using, r.rate_ease, r.rate_speed, r.rate_support, r.rate_price, r.gaps.join('; '), r.gaps_other, r.wishes, r.marketing_channels.join('; '), r.marketing_tool, r.marketing_wish, r.interests.join('; '), r.question, r.status, r.notes].map(csvCell).join(',')))
     const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
     const a = document.createElement('a'); a.href = url; a.download = 'doctors-meet-registrations.csv'; a.click(); URL.revokeObjectURL(url)
   }
 
   const count = (s: string) => rows.filter(r => r.status === s).length
+  const nav = (
+    <div className="flex gap-2 mb-1">
+      {([['list', 'Registrations'], ['checkin', 'Check-in'], ['questions', 'Questions']] as const).map(([v, l]) => (
+        <button key={v} onClick={() => setView(v)} className={`px-4 py-2 rounded-lg border text-sm font-semibold ${view === v ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-gray-700 border-gray-200'}`}>{l}</button>
+      ))}
+    </div>
+  )
+  if (view === 'checkin') return <div className="space-y-3">{nav}<EventCheckin rows={rows} reload={load} /></div>
+  if (view === 'questions') return <div className="space-y-3">{nav}<EventQuestions /></div>
   return (
     <div className="space-y-3">
+      {nav}
       <div className="flex flex-wrap gap-2 items-center text-sm">
         <b>{rows.length} registered</b>
+        <span className="text-green-700">· {rows.filter(r => r.attending === 'yes').length} attending ({rows.filter(r => r.attending === 'yes').reduce((n, r) => n + 1 + (r.guests ?? 0), 0)} people with guests) · {rows.filter(r => r.attending === 'maybe').length} maybe · {rows.filter(r => r.attending === 'no').length} no</span>
         <span className="text-gray-500">· {count('new')} new · {rows.filter(r => r.interests.includes('demo')).length} want a demo · {rows.filter(r => r.interests.includes('setup_for_me')).length} want a setup · {rows.filter(r => r.question).length} asked a question</span>
         <span className="flex-1" />
         <input className="input-field max-w-xs" placeholder="Search name, mobile, clinic, city" value={q} onChange={e => setQ(e.target.value)} />
+        <select className="input-field w-auto" value={att} onChange={e => setAtt(e.target.value)}>
+          <option value="">Any attendance</option><option value="yes">Attending</option><option value="maybe">Maybe</option><option value="no">Cannot make it</option><option value="none">Not answered</option>
+        </select>
         <select className="input-field w-auto" value={status} onChange={e => setStatus(e.target.value)}>
           <option value="">All</option>{STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
@@ -73,6 +93,8 @@ export default function EventLeadsPanel() {
           <div key={r.id} className="card !p-3">
             <div className="flex flex-wrap gap-x-4 gap-y-1 items-center text-sm cursor-pointer" onClick={() => setOpen(open === r.id ? null : r.id)}>
               <b>{r.name}</b><span>+{r.phone}</span>
+              {r.attending && <span className={`text-xs px-2 py-0.5 rounded-full ${r.attending === 'yes' ? 'bg-green-100 text-green-700' : r.attending === 'maybe' ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-600'}`}>{ATT_LABEL[r.attending]}{r.guests ? ` +${r.guests}` : ''}</span>}
+              {r.source && <span className="text-xs text-gray-400">via {r.source}</span>}
               <span className="text-gray-500">{[r.speciality, r.clinic_name, r.city].filter(Boolean).join(' · ')}</span>
               <span className="flex-1" />
               {r.question && <span title="Asked a question">❓</span>}
