@@ -307,7 +307,7 @@ export async function getSuppliers(businessId: string): Promise<string[]> {
 // ── Bills ───────────────────────────────────────────────────────────────────
 
 export interface NewPharmacyBill {
-  lines: { item_id: string; qty: number }[]
+  lines: { item_id: string; qty: number; batch_id?: string | null }[]
   patientMemberId?: string | null
   customerName?: string
   customerPhone?: string
@@ -319,11 +319,15 @@ export interface NewPharmacyBill {
 }
 
 /** 0352: the bill's exact total for these lines — priced as the bill itself will be, nothing saved. */
-export async function previewBill(businessId: string, lines: { item_id: string; qty: number }[], discountPct: number): Promise<{ net: number; short: boolean }> {
+export interface PreviewBatch { batch_id: string; batch_no: string; expiry_date: string; qty: number; unit_mrp: number; amount: number }
+export interface PreviewLine { idx: number; item_id: string; amount: number; short: number; batches: PreviewBatch[] }
+
+/** 0352 and 0375: the bill's exact total for these lines, and the batches each line will take, each at its own price. Nothing is saved. */
+export async function previewBill(businessId: string, lines: { item_id: string; qty: number; batch_id?: string | null }[], discountPct: number): Promise<{ net: number; short: boolean; lines: PreviewLine[] }> {
   const { data, error } = await supabase.rpc('sehat_pharmacy_bill_preview', { p_business: businessId, p_lines: lines, p_discount_pct: discountPct })
   oops(error)
-  const d = data as { net: number | string; short: boolean }
-  return { net: Number(d.net), short: !!d.short }
+  const d = data as { net: number | string; short: boolean; lines?: PreviewLine[] }
+  return { net: Number(d.net), short: !!d.short, lines: (d.lines ?? []).map(l => ({ ...l, amount: Number(l.amount), batches: (l.batches ?? []).map(x => ({ ...x, qty: Number(x.qty), unit_mrp: Number(x.unit_mrp), amount: Number(x.amount) })) })) }
 }
 
 export async function issueBill(businessId: string, b: NewPharmacyBill): Promise<string> {
@@ -424,22 +428,45 @@ export async function getBillsByIds(ids: string[]): Promise<PharmacyBill[]> {
 
 export interface StockMove {
   id: string
-  kind: 'purchase' | 'sale' | 'return' | 'cancel' | 'adjust'
+  kind: 'purchase' | 'sale' | 'return' | 'cancel' | 'adjust' | 'price'
   qty: number
   reason: string | null
   created_at: string
   batch: { batch_no: string } | null
   bill: { bill_no: string; customer_name: string } | null
   purchase: { supplier_name: string | null; invoice_no: string | null } | null
+  by: string | null
+  old_mrp: number | null
+  new_mrp: number | null
 }
 
-/** Every movement of one medicine, newest first — to reconcile a count against. */
+/** Every movement of one medicine, newest first, with who made it (0375) — to reconcile a count against. */
 export async function getStockMoves(itemId: string): Promise<StockMove[]> {
-  const { data, error } = await supabase.from('pharmacy_stock_moves')
-    .select('id, kind, qty, reason, created_at, batch:pharmacy_batches(batch_no), bill:pharmacy_bills(bill_no, customer_name), purchase:pharmacy_purchases(supplier_name, invoice_no)')
-    .eq('item_id', itemId).order('created_at', { ascending: false }).limit(100)
+  const { data, error } = await supabase.rpc('sehat_pharmacy_item_moves', { p_item: itemId })
   oops(error)
-  return (data ?? []) as unknown as StockMove[]
+  type Row = { id: string; kind: StockMove['kind']; qty: number; reason: string | null; created_at: string; batch_no: string | null; bill_no: string | null; customer_name: string | null; supplier_name: string | null; invoice_no: string | null; by: string | null; old_mrp: number | null; new_mrp: number | null }
+  return ((data ?? []) as Row[]).map(r => ({
+    id: r.id, kind: r.kind, qty: r.qty, reason: r.reason, created_at: r.created_at, by: r.by,
+    old_mrp: r.old_mrp == null ? null : Number(r.old_mrp), new_mrp: r.new_mrp == null ? null : Number(r.new_mrp),
+    batch: r.batch_no ? { batch_no: r.batch_no } : null,
+    bill: r.bill_no ? { bill_no: r.bill_no, customer_name: r.customer_name ?? '' } : null,
+    purchase: r.supplier_name || r.invoice_no ? { supplier_name: r.supplier_name, invoice_no: r.invoice_no } : null,
+  }))
+}
+
+export interface BatchAudit { batch_id: string; added_by: string; added_at: string; price_by: string | null; price_at: string | null; old_mrp: number | null; new_mrp: number | null }
+
+/** 0375: who added each batch and when, and who last changed its price and when. */
+export async function getBatchAudit(itemId: string): Promise<BatchAudit[]> {
+  const { data, error } = await supabase.rpc('sehat_pharmacy_batch_audit', { p_item: itemId })
+  oops(error)
+  return ((data ?? []) as BatchAudit[]).map(r => ({ ...r, old_mrp: r.old_mrp == null ? null : Number(r.old_mrp), new_mrp: r.new_mrp == null ? null : Number(r.new_mrp) }))
+}
+
+/** 0375: correct a batch's price (per selling unit). A reason is required; past bills keep the price they were issued at. */
+export async function setBatchPrice(batchId: string, mrp: number, cost: number | null, reason: string) {
+  const { error } = await supabase.rpc('sehat_pharmacy_set_batch_price', { p_batch: batchId, p_mrp: mrp, p_cost: cost, p_reason: reason })
+  oops(error)
 }
 
 export async function getPrescriptionsForDispensing(businessId: string, memberId: string): Promise<RxForDispensing[]> {
