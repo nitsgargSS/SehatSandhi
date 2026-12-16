@@ -2624,6 +2624,59 @@ if (!skip()) {
     await db.query('reset role')
   })
 }
+// 0375 — choose the batch you sell, change a batch's price, and see who did it.
+sec('pharmacy batch choice and price audit')
+if (!skip()) {
+  await inRollback(async () => {
+    const asOwner = async () => {
+      await db.query(`set local role authenticated`)
+      await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.owner, role: 'authenticated', email: emails.owner })])
+    }
+    await db.query(`update businesses set pharmacy_module = true where id = $1`, [BIZ.id])
+    const item = (await db.query(`insert into pharmacy_items (business_id, name, unit, pack_size, gst_rate) values ($1, '[TEST] two-price drops', 'bottle', 1, 12) returning id`, [BIZ.id])).rows[0].id
+    const mk = async (no, days, qty, mrp) => (await db.query(`insert into pharmacy_batches (business_id, item_id, batch_no, expiry_date, qty_received, qty_in_hand, unit_cost, unit_mrp)
+      values ($1, $2, $3, current_date + $4::int, $5, $5, 0, $6) returning id`, [BIZ.id, item, no, days, qty, mrp])).rows[0].id
+    const oldB = await mk('SHP-27', 60, 11, 431)
+    const newB = await mk('SHP-28', 200, 20, 470)
+    await asOwner()
+    const pv = async lines => (await db.query(`select sehat_pharmacy_bill_preview($1, $2::jsonb, 0) p`, [BIZ.id, JSON.stringify(lines)])).rows[0].p
+    const auto = await pv([{ item_id: item, qty: 1 }])
+    expectTrue('automatic: the preview names the earliest-expiry batch and ITS price (431), not the newest (470)',
+      auto.lines[0].batches.length === 1 && auto.lines[0].batches[0].batch_no === 'SHP-27' && Number(auto.lines[0].batches[0].unit_mrp) === 431 && Number(auto.net) === 431, JSON.stringify(auto))
+    const chosen = await pv([{ item_id: item, qty: 1, batch_id: newB }])
+    expectTrue('a chosen batch is priced at its own MRP (470)', chosen.lines[0].batches[0].batch_no === 'SHP-28' && Number(chosen.net) === 470, JSON.stringify(chosen))
+    const span = await pv([{ item_id: item, qty: 13 }])
+    expectTrue('a quantity that spans batches shows each batch and its price', span.lines[0].batches.length === 2 && Number(span.lines[0].batches[0].qty) === 11 && Number(span.lines[0].batches[1].unit_mrp) === 470, JSON.stringify(span.lines[0].batches))
+    // Issue from the chosen batch.
+    const bill = (await db.query(`select sehat_pharmacy_issue_bill($1, $2::jsonb, null, 'Batch test', null, null, 0, null) id`, [BIZ.id, JSON.stringify([{ item_id: item, qty: 2, batch_id: newB }])])).rows[0].id
+    await db.query('reset role')
+    const issued = (await db.query(`select batch_no, quantity, unit_mrp from pharmacy_bill_items where bill_id = $1`, [bill])).rows
+    expectTrue('the bill takes the chosen batch at its price', issued.length === 1 && issued[0].batch_no === 'SHP-28' && Number(issued[0].unit_mrp) === 470, JSON.stringify(issued))
+    expectEq('only the chosen batch was reduced', (await db.query(`select qty_in_hand from pharmacy_batches where id = $1`, [oldB])).rows[0].qty_in_hand, 11)
+    // Change a price.
+    await asOwner()
+    let noReason = ''; await db.query('savepoint r'); try { await db.query(`select sehat_pharmacy_set_batch_price($1, 480, null, '')`, [newB]) } catch (e) { noReason = e.message } finally { await db.query('rollback to savepoint r') }
+    expectTrue('a price change needs a reason', /why/i.test(noReason), noReason)
+    let badMrp = ''; await db.query('savepoint m'); try { await db.query(`select sehat_pharmacy_set_batch_price($1, 0, null, 'x')`, [newB]) } catch (e) { badMrp = e.message } finally { await db.query('rollback to savepoint m') }
+    expectTrue('a price of zero is refused', /MRP/i.test(badMrp), badMrp)
+    await db.query(`select sehat_pharmacy_set_batch_price($1, 475.50, 300, 'Supplier revised the price')`, [newB])
+    const audit = (await db.query(`select * from sehat_pharmacy_batch_audit($1) where batch_id = $2`, [item, newB])).rows[0]
+    const moves = (await db.query(`select sehat_pharmacy_item_moves($1) m`, [item])).rows[0].m
+    await db.query('reset role')
+    const batchNow = (await db.query(`select unit_mrp, unit_cost from pharmacy_batches where id = $1`, [newB])).rows[0]
+    expectTrue('the batch carries the new price and cost', Number(batchNow.unit_mrp) === 475.5 && Number(batchNow.unit_cost) === 300, JSON.stringify(batchNow))
+    expectTrue('the audit says who changed the price, when, and from what to what', audit && audit.price_by && audit.price_at && Number(audit.old_mrp) === 470 && Number(audit.new_mrp) === 475.5, JSON.stringify(audit))
+    const pm = moves.find(m => m.kind === 'price')
+    expectTrue('the stock history records the price change with the old and new price and who', pm && Number(pm.old_mrp) === 470 && Number(pm.new_mrp) === 475.5 && !!pm.by && Number(pm.qty) === 0, JSON.stringify(pm))
+    expectEq('a bill issued before the change keeps its price', Number((await db.query(`select unit_mrp from pharmacy_bill_items where bill_id = $1`, [bill])).rows[0].unit_mrp), 470)
+    // Who may change a price.
+    await db.query(`set local role authenticated`)
+    await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.nurse, role: 'authenticated', email: emails.nurse })])
+    let denied = ''; await db.query('savepoint d'); try { await db.query(`select sehat_pharmacy_set_batch_price($1, 500, null, 'x')`, [newB]) } catch (e) { denied = e.message } finally { await db.query('rollback to savepoint d') }
+    await db.query('reset role')
+    expectTrue('a nurse cannot change a price', denied !== '', 'it was allowed')
+  })
+}
 // 0353 — a lab has no OPD unless an admin gives it.
 sec('lab no opd')
 if (!skip()) {

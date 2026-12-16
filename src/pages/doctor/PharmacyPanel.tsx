@@ -13,6 +13,7 @@ import {
   StockRow, Batch, PharmacyBill, Purchase, RxForDispensing, PharmacySummary, PharmacySettings,
   PharmacyItem, PharmacyPayMethod, PurchaseLine, PAY_METHODS, GST_RATES,
   getStockReport, StockReport, getWaitingPrescriptions, markPrescription, WaitingRx,
+  getBatchAudit, setBatchPrice, type BatchAudit, type PreviewLine,
 } from '../../lib/pharmacyApi'
 import { phoneProblem } from '../../lib/credentials'
 import PhoneError from '../../components/PhoneError'
@@ -105,7 +106,7 @@ export default function PharmacyPanel({ businessId, canManage, canSettings, hasI
 
 // ── New bill ────────────────────────────────────────────────────────────────
 
-interface Line { key: string; item: StockRow; qty: number }
+interface Line { key: string; item: StockRow; qty: number; batchId?: string }
 
 function MedicinePicker({ stock, onPick, placeholder = 'Add a medicine — type its name' }: {
   stock: StockRow[]; onPick: (s: StockRow) => void; placeholder?: string
@@ -233,13 +234,22 @@ function SellSection({ businessId, stock, onSold, gst, goStock, canManage }: {
   // own MRP). The estimate above uses one MRP per medicine and can be higher; the customer must be told the
   // bill's number, so once it arrives it is the amount to pay.
   const [exact, setExact] = useState<number | null>(null)
-  const linesKey = JSON.stringify(lines.map(l => [l.item.id, l.qty]))
+  // 0375: what each line will really take, batch by batch, and the batches a line can be sold from.
+  const [preview, setPreview] = useState<PreviewLine[]>([])
+  const [batchesBy, setBatchesBy] = useState<Record<string, Batch[]>>({})
+  const linesKey = JSON.stringify(lines.map(l => [l.item.id, l.qty, l.batchId ?? null]))
+  const itemIds = [...new Set(lines.map(l => l.item.id))].join(',')
   useEffect(() => {
-    if (!lines.length) { setExact(null); return }
+    itemIds.split(',').filter(Boolean).forEach(id => {
+      getBatches(id).then(bs => setBatchesBy(m => ({ ...m, [id]: bs }))).catch(() => undefined)
+    })
+  }, [itemIds, stock])
+  useEffect(() => {
+    if (!lines.length) { setExact(null); setPreview([]); return }
     let live = true
     const t = setTimeout(() => {
-      previewBill(businessId, lines.map(l => ({ item_id: l.item.id, qty: l.qty })), discount)
-        .then(r => { if (live) setExact(r.short ? null : r.net) }, () => { if (live) setExact(null) })
+      previewBill(businessId, lines.map(l => ({ item_id: l.item.id, qty: l.qty, batch_id: l.batchId ?? null })), discount)
+        .then(r => { if (live) { setExact(r.short ? null : r.net); setPreview(r.lines) } }, () => { if (live) { setExact(null); setPreview([]) } })
     }, 300)
     return () => { live = false; clearTimeout(t) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -264,7 +274,7 @@ function SellSection({ businessId, stock, onSold, gst, goStock, canManage }: {
     setBusy(true)
     try {
       const id = await issueBill(businessId, {
-        lines: lines.map(l => ({ item_id: l.item.id, qty: l.qty })),
+        lines: lines.map(l => ({ item_id: l.item.id, qty: l.qty, batch_id: l.batchId ?? null })),
         patientMemberId: mode === 'patient' ? patient!.patient_member_id : null,
         customerName: mode === 'walkin' ? walkName : undefined,
         customerPhone: mode === 'walkin' ? walkPhone : undefined,
@@ -388,13 +398,29 @@ function SellSection({ businessId, stock, onSold, gst, goStock, canManage }: {
             <tbody>
               {lines.flatMap(l => [
                 <tr key={l.key} className="border-t">
-                  <td className="py-2">{itemLabel(l.item)}</td>
+                  <td className="py-2">
+                    {itemLabel(l.item)}
+                    {/* 0375: sell from a chosen batch, not only the earliest expiry. */}
+                    {(() => {
+                      const usable = (batchesBy[l.item.id] ?? []).filter(b => b.qty_in_hand > 0 && b.expiry_date >= today())
+                      if (usable.length < 2) return null
+                      return (
+                        <div className="mt-1">
+                          <select className="border border-gray-300 rounded px-2 py-1 text-xs max-w-[320px]" value={l.batchId ?? ''}
+                            onChange={e => setLines(ls => ls.map(x => x.key === l.key ? { ...x, batchId: e.target.value || undefined } : x))}>
+                            <option value="">Batch: automatic (earliest expiry first)</option>
+                            {usable.map(b => <option key={b.id} value={b.id}>{b.batch_no} · exp {shortDate(b.expiry_date)} · {b.qty_in_hand} left · {moneyExact(b.unit_mrp)}</option>)}
+                          </select>
+                        </div>
+                      )
+                    })()}
+                  </td>
                   <td className={l.qty > l.item.qty_available ? 'text-red-600 font-semibold' : 'text-gray-500'}>
                     {l.item.qty_available} {l.item.unit}
                   </td>
                   <td>
                     <input type="number" min={1} className="w-20 border border-gray-300 rounded px-2 py-1" value={l.qty}
-                      onChange={e => setLines(ls => ls.map(x => x.key === l.key ? { ...x, qty: Math.max(1, parseInt(e.target.value, 10) || 1) } : x))} />
+                      onChange={e => setLines(ls => ls.map(x => { if (x.key !== l.key) return x; const cap = x.batchId ? (batchesBy[x.item.id] ?? []).find(b => b.id === x.batchId)?.qty_in_hand : undefined; return { ...x, qty: Math.min(Math.max(1, parseInt(e.target.value, 10) || 1), cap ?? 1e9) } }))} />
                     {/* 30 Oct 2026: still counted in whole strips, so single tablets cannot be billed yet. */}
                     {countedInStrips(l.item) && looseFor !== l.key && (
                       <div className="text-[11px] text-amber-800 mt-0.5 max-w-[220px]">
@@ -412,8 +438,23 @@ function SellSection({ businessId, stock, onSold, gst, goStock, canManage }: {
                       </div>
                     )}
                   </td>
-                  <td className="text-right">{l.item.unit_mrp ? moneyExact(l.item.unit_mrp) : '—'}</td>
-                  <td className="text-right">{moneyExact(l.qty * (l.item.unit_mrp ?? 0))}</td>
+                  {(() => {
+                    // The price that will really be billed: each batch the line takes, at its own MRP.
+                    const idx = lines.findIndex(x => x.key === l.key)
+                    const pv = preview.find(p => p.idx === idx)
+                    const bs = pv?.batches ?? []
+                    const gross = bs.length ? bs.reduce((t, b) => t + b.qty * b.unit_mrp, 0) : l.qty * (l.item.unit_mrp ?? 0)
+                    return (
+                      <>
+                        <td className="text-right">
+                          {bs.length === 0 ? (l.item.unit_mrp ? moneyExact(l.item.unit_mrp) : '—')
+                            : bs.length === 1 ? moneyExact(bs[0].unit_mrp)
+                            : bs.map(b => <div key={b.batch_id} className="text-xs">{b.qty} × {moneyExact(b.unit_mrp)} <span className="text-gray-400">({b.batch_no})</span></div>)}
+                        </td>
+                        <td className="text-right">{moneyExact(gross)}</td>
+                      </>
+                    )
+                  })()}
                   <td className="text-right">
                     <button onClick={() => setLines(ls => ls.filter(x => x.key !== l.key))} className="text-gray-400 hover:text-red-600 p-1"><Trash2 className="w-4 h-4" /></button>
                   </td>
@@ -972,6 +1013,11 @@ function StockSection({ businessId, stock, canManage, reload }: { businessId: st
   const [adding, setAdding] = useState<StockRow | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [batches, setBatches] = useState<Batch[]>([])
+  const [audit, setAudit] = useState<Record<string, BatchAudit>>({})
+  const loadBatches = (id: string) => {
+    getBatches(id).then(setBatches).catch(() => setBatches([]))
+    getBatchAudit(id).then(a => setAudit(Object.fromEntries(a.map(x => [x.batch_id, x])))).catch(() => setAudit({}))
+  }
   const [filter, setFilter] = useState<'all' | 'low' | 'expiry'>('all')
   const [q, setQ] = useState('')
   // 0225: deleting a medicine entered by mistake — asked twice, and only with none in hand.
@@ -993,7 +1039,7 @@ function StockSection({ businessId, stock, canManage, reload }: { businessId: st
     } catch (e) { setDelNote({ id: s.id, ok: false, text: (e as Error).message }) } finally { setDelBusy(false) }
   }
 
-  useEffect(() => { if (open) getBatches(open).then(setBatches).catch(() => setBatches([])) }, [open])
+  useEffect(() => { if (open) loadBatches(open) }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = stock.filter(s => (filter === 'all' ? true
     : filter === 'low' ? s.is_active && s.qty_available <= s.reorder_level
@@ -1063,8 +1109,8 @@ function StockSection({ businessId, stock, canManage, reload }: { businessId: st
                 <div className="px-4 pb-4 bg-gray-50 space-y-2">
                   {batches.length === 0 ? <p className="text-xs text-gray-500">No batches yet — record a purchase to bring stock in.</p> : (
                     <table className="w-full text-xs">
-                      <thead><tr className="text-left text-gray-500"><th className="py-1">Batch</th><th>Expiry</th><th>In hand</th><th>MRP</th>{canManage && <th>Cost</th>}{canManage && <th />}</tr></thead>
-                      <tbody>{batches.map(b => <BatchRow key={b.id} b={b} unit={s.unit} canManage={canManage} onDone={() => { reload(); getBatches(s.id).then(setBatches) }} />)}</tbody>
+                      <thead><tr className="text-left text-gray-500"><th className="py-1">Batch</th><th>Expiry</th><th>In hand</th><th>MRP</th>{canManage && <th>Cost</th>}<th>Added</th><th>Price changed</th>{canManage && <th />}</tr></thead>
+                      <tbody>{batches.map(b => <BatchRow key={b.id} b={b} unit={s.unit} canManage={canManage} audit={audit[b.id]} onDone={() => { reload(); loadBatches(s.id) }} />)}</tbody>
                     </table>
                   )}
                   <StockHistory itemId={s.id} unit={s.unit} qtyNow={s.qty_available + s.qty_expired} />
@@ -1111,7 +1157,7 @@ function StockSection({ businessId, stock, canManage, reload }: { businessId: st
 }
 
 const MOVE_LABEL: Record<StockMove['kind'], string> = {
-  purchase: 'Purchased', sale: 'Sold', return: 'Returned', cancel: 'Bill cancelled', adjust: 'Count corrected',
+  purchase: 'Purchased', sale: 'Sold', return: 'Returned', cancel: 'Bill cancelled', adjust: 'Count corrected', price: 'Price changed',
 }
 
 // Every movement of the medicine, so a shelf count can be matched to the
@@ -1131,7 +1177,7 @@ function StockHistory({ itemId, unit, qtyNow }: { itemId: string; unit: string; 
       {moves === null ? <p className="text-gray-400">Loading…</p> : (
         <>
           <p className="text-gray-600">
-            {Object.entries(totals).map(([k, v]) => `${MOVE_LABEL[k as StockMove['kind']]} ${v > 0 ? '+' : ''}${v}`).join(' · ')}
+            {Object.entries(totals).filter(([k]) => k !== 'price').map(([k, v]) => `${MOVE_LABEL[k as StockMove['kind']]} ${v > 0 ? '+' : ''}${v}`).join(' · ')}
             {' '}= <b>{qtyNow} {unit}</b> on the shelf (including expired)
           </p>
           <table className="w-full">
@@ -1139,11 +1185,12 @@ function StockHistory({ itemId, unit, qtyNow }: { itemId: string; unit: string; 
               <tr key={m.id} className="border-t">
                 <td className="py-1 text-gray-500">{new Date(m.created_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' })}</td>
                 <td>{MOVE_LABEL[m.kind]}</td>
-                <td className={m.qty < 0 ? 'text-red-600' : 'text-green-700'}>{m.qty > 0 ? '+' : ''}{m.qty}</td>
+                <td className={m.qty < 0 ? 'text-red-600' : 'text-green-700'}>{m.kind === 'price' ? `${moneyExact(m.old_mrp ?? 0)} → ${moneyExact(m.new_mrp ?? 0)}` : `${m.qty > 0 ? '+' : ''}${m.qty}`}</td>
                 <td className="text-gray-500">{m.batch?.batch_no}</td>
                 <td className="text-gray-600">
                   {m.bill ? `${m.bill.bill_no} · ${m.bill.customer_name}` : m.purchase ? [m.purchase.supplier_name, m.purchase.invoice_no && `inv. ${m.purchase.invoice_no}`].filter(Boolean).join(' · ') : ''}
                   {m.reason ? ` · ${m.reason}` : ''}
+                  {m.by ? <span className="text-gray-400"> · {m.by}</span> : null}
                 </td>
               </tr>
             ))}</tbody>
@@ -1155,15 +1202,25 @@ function StockHistory({ itemId, unit, qtyNow }: { itemId: string; unit: string; 
   )
 }
 
-function BatchRow({ b, unit, canManage, onDone }: { b: Batch; unit: string; canManage: boolean; onDone: () => void }) {
+const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+
+function BatchRow({ b, unit, canManage, audit, onDone }: { b: Batch; unit: string; canManage: boolean; audit?: BatchAudit; onDone: () => void }) {
   const [counting, setCounting] = useState(false)
+  const [pricing, setPricing] = useState(false)
   const [n, setN] = useState(String(b.qty_in_hand))
   const [why, setWhy] = useState('')
+  const [mrp, setMrp] = useState(String(b.unit_mrp))
+  const [cost, setCost] = useState(String(b.unit_cost))
+  const [pwhy, setPwhy] = useState('')
   const [err, setErr] = useState('')
   const expired = b.expiry_date < today()
   const save = async () => {
     setErr('')
     try { await adjustStock(b.id, parseInt(n, 10), why); setCounting(false); onDone() } catch (e) { setErr((e as Error).message) }
+  }
+  const savePrice = async () => {
+    setErr('')
+    try { await setBatchPrice(b.id, Number(mrp), cost.trim() === '' ? null : Number(cost), pwhy); setPricing(false); setPwhy(''); onDone() } catch (e) { setErr((e as Error).message) }
   }
   return (
     <>
@@ -1173,10 +1230,29 @@ function BatchRow({ b, unit, canManage, onDone }: { b: Batch; unit: string; canM
         <td>{b.qty_in_hand} / {b.qty_received} {unit}</td>
         <td>{moneyExact(b.unit_mrp)}</td>
         {canManage && <td>{moneyExact(b.unit_cost)}</td>}
-        {canManage && <td className="text-right"><button onClick={() => setCounting(c => !c)} className="text-teal-700">Correct count</button></td>}
+        <td className="text-gray-500">{audit ? <>{audit.added_by}<div className="text-[11px] text-gray-400">{when(audit.added_at)}</div></> : ''}</td>
+        <td className="text-gray-500">{audit?.price_by && audit.price_at
+          ? <>{audit.price_by}<div className="text-[11px] text-gray-400">{when(audit.price_at)} · {moneyExact(audit.old_mrp ?? 0)} → {moneyExact(audit.new_mrp ?? 0)}</div></>
+          : <span className="text-gray-300">Never</span>}</td>
+        {canManage && <td className="text-right whitespace-nowrap">
+          <button onClick={() => { setPricing(p => !p); setCounting(false) }} className="text-teal-700 mr-3">Edit price</button>
+          <button onClick={() => { setCounting(c => !c); setPricing(false) }} className="text-teal-700">Correct count</button>
+        </td>}
       </tr>
+      {pricing && (
+        <tr><td colSpan={8} className="py-2">
+          <div className="flex flex-wrap gap-2 items-end">
+            <label className="text-[11px] text-gray-500">New MRP (per {unit})<input type="number" min={0} step="0.01" className="block w-28 border border-gray-300 rounded px-2 py-1 text-xs text-gray-900" value={mrp} onChange={e => setMrp(e.target.value)} /></label>
+            <label className="text-[11px] text-gray-500">Cost (optional)<input type="number" min={0} step="0.01" className="block w-28 border border-gray-300 rounded px-2 py-1 text-xs text-gray-900" value={cost} onChange={e => setCost(e.target.value)} /></label>
+            <label className="flex-1 min-w-[200px] text-[11px] text-gray-500">Why is the price changing?<input className="block w-full border border-gray-300 rounded px-2 py-1 text-xs text-gray-900" value={pwhy} onChange={e => setPwhy(e.target.value)} placeholder="Wrong MRP entered, supplier revised price…" /></label>
+            <button onClick={savePrice} className="btn-teal text-xs py-1 px-3">Save price</button>
+          </div>
+          <p className="text-[11px] text-gray-400 mt-1">Bills already issued keep the price they were issued at. This is recorded in the stock history with your name.</p>
+          <Err msg={err} />
+        </td></tr>
+      )}
       {counting && (
-        <tr><td colSpan={6} className="py-2">
+        <tr><td colSpan={8} className="py-2">
           <div className="flex flex-wrap gap-2 items-center">
             <input type="number" min={0} className="w-24 border border-gray-300 rounded px-2 py-1" value={n} onChange={e => setN(e.target.value)} />
             <input className="flex-1 border border-gray-300 rounded px-2 py-1" value={why} onChange={e => setWhy(e.target.value)}
