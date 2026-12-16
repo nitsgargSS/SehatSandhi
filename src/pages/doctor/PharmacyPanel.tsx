@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import SectionPills from '../../components/SectionPills'
 import WardPharmacy from './WardPharmacy'
 import PaymentSplit, { type PayRow, payRow, toPayments } from './PaymentSplit'
@@ -13,7 +13,7 @@ import {
   StockRow, Batch, PharmacyBill, Purchase, RxForDispensing, PharmacySummary, PharmacySettings,
   PharmacyItem, PharmacyPayMethod, PurchaseLine, PAY_METHODS, GST_RATES,
   getStockReport, StockReport, getWaitingPrescriptions, markPrescription, WaitingRx,
-  getBatchAudit, setBatchPrice, type BatchAudit, type PreviewLine,
+  getBatchAudit, setBatchPrice, peekBillNo, type BatchAudit, type PreviewLine,
 } from '../../lib/pharmacyApi'
 import { phoneProblem } from '../../lib/credentials'
 import PhoneError from '../../components/PhoneError'
@@ -138,6 +138,22 @@ function MedicinePicker({ stock, onPick, placeholder = 'Add a medicine — type 
   )
 }
 
+// ── Draft bills ─────────────────────────────────────────────────────────────
+// 16 Dec 2026: changing screen threw the bill away. The bill being made is now kept on this computer as it is typed,
+// comes back when the counter screen is opened again, and a bill can be put aside ("Save draft") to serve someone
+// else and resumed later. A draft never uses an invoice number; that is given when the bill is issued.
+interface DraftLine { item: string; qty: number; batch?: string }
+interface Draft {
+  at: number; mode: 'patient' | 'walkin'; patient: PatientSearchResult | null; walkName: string; walkPhone: string
+  lines: DraftLine[]; pct: string; reason: string; pays: PayRow<PharmacyPayMethod>[]; rxId: string | null
+}
+interface HeldDraft extends Draft { id: string; label: string }
+const DRAFT_DAYS = 3
+const readJson = <T,>(k: string, d: T): T => { try { const s = localStorage.getItem(k); return s ? JSON.parse(s) as T : d } catch { return d } }
+const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* private mode or full: the draft just is not kept */ } }
+const fresh = (at: number) => Date.now() - at < DRAFT_DAYS * 86_400_000
+const draftEmpty = (d: Draft) => d.lines.length === 0 && !d.patient && !d.walkName.trim() && !d.walkPhone.trim()
+
 function SellSection({ businessId, stock, onSold, gst, goStock, canManage }: {
   businessId: string; stock: StockRow[]; onSold: () => void; gst: boolean; goStock: () => void; canManage: boolean
 }) {
@@ -170,6 +186,62 @@ function SellSection({ businessId, stock, onSold, gst, goStock, canManage }: {
   const [pays, setPays] = useState<PayRow<PharmacyPayMethod>[]>(() => [payRow<PharmacyPayMethod>('cash')])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+
+  // Drafts (see the note above): the bill in progress, and bills put aside.
+  const draftKey = `sehat:pharm:draft:${businessId}`
+  const heldKey = `sehat:pharm:held:${businessId}`
+  const [held, setHeld] = useState<HeldDraft[]>(() => readJson<HeldDraft[]>(heldKey, []).filter(h => fresh(h.at)))
+  const restored = useRef(false)
+  const [nextNo, setNextNo] = useState('')
+  const [droppedOnRestore, setDroppedOnRestore] = useState(0)
+  const loadNextNo = useCallback(() => { peekBillNo(businessId).then(setNextNo).catch(() => setNextNo('')) }, [businessId])
+  useEffect(() => { loadNextNo() }, [loadNextNo])
+
+  const buildDraft = (): Draft => ({
+    at: Date.now(), mode, patient, walkName, walkPhone, pct, reason, pays, rxId,
+    lines: lines.map(l => ({ item: l.item.id, qty: l.qty, batch: l.batchId })),
+  })
+  const applyDraft = (d: Draft) => {
+    const next: Line[] = []; let dropped = 0
+    d.lines.forEach((dl, i) => {
+      const it = stock.find(x => x.id === dl.item)
+      if (it) next.push({ key: `${it.id}-${Date.now()}-${i}`, item: it, qty: dl.qty, batchId: dl.batch }); else dropped++
+    })
+    setMode(d.mode); setPatient(d.patient); setWalkName(d.walkName); setWalkPhone(d.walkPhone)
+    setLines(next); setPct(d.pct); setReason(d.reason); setRxId(d.rxId); setQ(''); setFound([])
+    setPays(d.pays?.length ? d.pays : [payRow<PharmacyPayMethod>('cash')])
+    setDroppedOnRestore(dropped)
+  }
+  // Bring the bill in progress back once the medicine list has loaded.
+  useEffect(() => {
+    if (restored.current || !stock.length) return
+    restored.current = true
+    const d = readJson<Draft | null>(draftKey, null)
+    if (d && fresh(d.at) && !draftEmpty(d)) applyDraft(d)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stock])
+  // Keep the bill in progress as it is typed; nothing in progress means nothing kept.
+  useEffect(() => {
+    if (!restored.current) return
+    const d = buildDraft()
+    if (draftEmpty(d)) { try { localStorage.removeItem(draftKey) } catch { /* ignore */ } } else writeJson(draftKey, d)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, patient, walkName, walkPhone, lines, pct, reason, pays, rxId])
+  const putAside = () => {
+    const d = buildDraft()
+    if (draftEmpty(d)) return
+    const label = `${patient?.full_name || walkName.trim() || 'Walk-in customer'} · ${lines.length} medicine${lines.length === 1 ? '' : 's'}`
+    const next = [{ ...d, id: `${Date.now()}`, label }, ...held]
+    setHeld(next); writeJson(heldKey, next); reset()
+  }
+  const resume = (id: string) => {
+    const pick = held.find(h => h.id === id); if (!pick) return
+    const cur = buildDraft()
+    let rest = held.filter(h => h.id !== id)
+    if (!draftEmpty(cur)) rest = [{ ...cur, id: `${Date.now()}`, label: `${patient?.full_name || walkName.trim() || 'Walk-in customer'} · ${lines.length} medicine${lines.length === 1 ? '' : 's'}` }, ...rest]
+    setHeld(rest); writeJson(heldKey, rest); applyDraft(pick)
+  }
+  const discardHeld = (id: string) => { const rest = held.filter(h => h.id !== id); setHeld(rest); writeJson(heldKey, rest) }
 
   useEffect(() => {
     if (mode !== 'patient' || patient) return
@@ -285,7 +357,7 @@ function SellSection({ businessId, stock, onSold, gst, goStock, canManage }: {
         payments: toPayments(pays).map(x => pays.length === 1 && due > 0 && x.amount === due ? { ...x, full: true } : x),
       })
       printBill(id)
-      reset(); onSold(); reloadWaiting()
+      reset(); onSold(); reloadWaiting(); loadNextNo()
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
 
@@ -301,6 +373,33 @@ function SellSection({ businessId, stock, onSold, gst, goStock, canManage }: {
 
   return (
     <div className="space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm bg-white border border-gray-200 rounded-lg px-3 py-2">
+      <span>Invoice no. <b className="text-navy-700">{nextNo || '…'}</b>
+        <span className="text-gray-500 text-xs"> · given when you issue the bill. A draft does not use a number.</span></span>
+      {lines.length > 0 && <span className="text-xs text-gray-500">Draft kept on this computer as you type</span>}
+    </div>
+    {droppedOnRestore > 0 && (
+      <p className="text-sm text-amber-800 bg-amber-50 rounded-lg px-3 py-2">
+        {droppedOnRestore} medicine{droppedOnRestore === 1 ? '' : 's'} in the saved draft {droppedOnRestore === 1 ? 'is' : 'are'} no longer on your medicine list, so {droppedOnRestore === 1 ? 'it was' : 'they were'} left out.
+        <button onClick={() => setDroppedOnRestore(0)} className="ml-2 underline">OK</button>
+      </p>
+    )}
+    {held.length > 0 && (
+      <div className="card shadow-sm space-y-2 border-amber-200">
+        <p className="font-semibold text-navy-700 text-sm">Saved drafts ({held.length})</p>
+        <div className="divide-y">
+          {held.map(h => (
+            <div key={h.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="min-w-0"><b>{h.label}</b> <span className="text-xs text-gray-500">· saved {new Date(h.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span></span>
+              <span className="flex gap-2">
+                <button onClick={() => resume(h.id)} className="btn-teal text-xs py-1.5 px-3">Resume</button>
+                <button onClick={() => { if (window.confirm('Discard this draft?')) discardHeld(h.id) }} className="text-xs py-1.5 px-3 rounded-lg border border-gray-300 text-gray-600">Discard</button>
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    )}
     {!patient && waiting.length > 0 && (
       <div className="card shadow-sm space-y-2 border-teal-200">
         <p className="font-semibold text-navy-700 text-sm">Prescriptions waiting ({waiting.length})</p>
@@ -500,7 +599,9 @@ function SellSection({ businessId, stock, onSold, gst, goStock, canManage }: {
       </>}
 
       <Err msg={err} />
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-2">
+        <button disabled={busy || lines.length === 0} onClick={putAside} className="text-sm px-4 py-2 rounded-lg border border-gray-300 text-gray-700 disabled:opacity-40"
+          title="Put this bill aside to serve someone else, and come back to it">Save draft</button>
         <button disabled={busy} onClick={submit} className="btn-teal text-sm disabled:opacity-50">
           <Printer className="w-4 h-4" /> {busy ? 'Saving…' : 'Issue bill & print'}
         </button>

@@ -2677,6 +2677,33 @@ if (!skip()) {
     expectTrue('a nurse cannot change a price', denied !== '', 'it was allowed')
   })
 }
+// 0376 — the next invoice number is shown without being used up.
+sec('pharmacy next invoice number')
+if (!skip()) {
+  await inRollback(async () => {
+    const asOwner = async () => {
+      await db.query(`set local role authenticated`)
+      await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.owner, role: 'authenticated', email: emails.owner })])
+    }
+    await db.query(`update businesses set pharmacy_module = true where id = $1`, [BIZ.id])
+    const item = (await db.query(`insert into pharmacy_items (business_id, name, unit, pack_size, gst_rate) values ($1, '[TEST] number drops', 'bottle', 1, 12) returning id`, [BIZ.id])).rows[0].id
+    await db.query(`insert into pharmacy_batches (business_id, item_id, batch_no, expiry_date, qty_received, qty_in_hand, unit_cost, unit_mrp) values ($1, $2, 'N-1', current_date + 200, 10, 10, 0, 100)`, [BIZ.id, item])
+    await asOwner()
+    const a = (await db.query(`select sehat_pharmacy_peek_bill_no($1) n`, [BIZ.id])).rows[0].n
+    const b = (await db.query(`select sehat_pharmacy_peek_bill_no($1) n`, [BIZ.id])).rows[0].n
+    expectEq('looking at the next invoice number twice gives the same number (a draft uses none)', a, b)
+    const bill = (await db.query(`select sehat_pharmacy_issue_bill($1, $2::jsonb, null, 'Number test', null, null, 0, null) id`, [BIZ.id, JSON.stringify([{ item_id: item, qty: 1 }])])).rows[0].id
+    const c = (await db.query(`select sehat_pharmacy_peek_bill_no($1) n`, [BIZ.id])).rows[0].n
+    await db.query('reset role')
+    const issued = (await db.query(`select bill_no from pharmacy_bills where id = $1`, [bill])).rows[0].bill_no
+    expectEq('the bill that is issued gets exactly the number that was shown', issued, a)
+    expectTrue('and the number shown after it moves on by one', c !== a && /^PH\/\d{4}-\d{2}\/\d{4}$/.test(c), `${a} -> ${c}`)
+    await db.query(`set local role anon`)
+    let anonErr = ''; await db.query('savepoint a'); try { await db.query(`select sehat_pharmacy_peek_bill_no($1)`, [BIZ.id]) } catch (e) { anonErr = e.message } finally { await db.query('rollback to savepoint a') }
+    await db.query('reset role')
+    expectTrue('the public cannot look at it', anonErr !== '', 'it was allowed')
+  })
+}
 // 0353 — a lab has no OPD unless an admin gives it.
 sec('lab no opd')
 if (!skip()) {
