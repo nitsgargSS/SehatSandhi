@@ -319,6 +319,13 @@ export interface NewPharmacyBill {
 }
 
 /** 0352: the bill's exact total for these lines — priced as the bill itself will be, nothing saved. */
+/** 0376: the invoice number the next bill will get (looked at, never used up). */
+export async function peekBillNo(businessId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('sehat_pharmacy_peek_bill_no', { p_business: businessId })
+  oops(error)
+  return String(data ?? '')
+}
+
 export interface PreviewBatch { batch_id: string; batch_no: string; expiry_date: string; qty: number; unit_mrp: number; amount: number }
 export interface PreviewLine { idx: number; item_id: string; amount: number; short: number; batches: PreviewBatch[] }
 
