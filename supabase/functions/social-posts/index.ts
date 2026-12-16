@@ -58,6 +58,7 @@
 //                              none set = own photos only
 
 import Anthropic from 'npm:@anthropic-ai/sdk'
+import { hostImage } from '../_shared/hostImage.ts'
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { caller } from '../_shared/caller.ts'
 import { APP_ID, GRAPH, graph } from '../_shared/metaGraph.ts'
@@ -649,6 +650,13 @@ async function makePost(db: Db, businessId: string, date: string, note: string |
     let template: string = draft.template
     let photo: string | null = draft.photo_index >= 0 ? biz.photos[draft.photo_index]?.url ?? null : null
     let photoSource: 'own' | 'ai' | null = photo ? 'own' : null
+    // A picture on the business's own website is copied into our storage first: the renderer only loads
+    // pictures from our hosts. If it cannot be copied, the post uses an AI picture instead.
+    if (photo) {
+      const hosted = await hostImage(db, BUCKET, photo)
+      if (hosted) photo = hosted
+      else { console.warn(`own photo could not be used: ${photo}`); photo = null; photoSource = null }
+    }
     if (!photo && draft.ai_picture) {
       // Shared per topic and speciality: an eye clinic's Diabetes Day picture
       // is not a heart clinic's.
@@ -670,7 +678,9 @@ async function makePost(db: Db, businessId: string, date: string, note: string |
       dateDay: template === 'day' && topic?.dated ? String(dd) : undefined,
       dateMonth: template === 'day' && topic?.dated ? (imageLang === 'hi' ? MONTHS_HI : MONTHS_EN)[mm - 1] : undefined,
     }
-    const data = { ...design, brand: biz.brand, logo: biz.logo, photo, clinic: biz.name, phone: biz.phone, website: biz.website }
+    const logo = await hostImage(db, BUCKET, biz.logo)
+    if (biz.logo && !logo) console.warn(`logo could not be used: ${biz.logo}`)
+    const data = { ...design, brand: biz.brand, logo, photo, clinic: biz.name, phone: biz.phone, website: biz.website }
     const [square, story] = await Promise.all([render(template, 'square', data), render(template, 'story', data)])
 
     const stamp = Date.now()
