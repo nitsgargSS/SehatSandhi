@@ -31,7 +31,7 @@ const PER_HOUR = 5
 
 const enabled = () =>
   Deno.env.get('PHONE_VERIFY_ENABLED') === 'true'
-  && ((!!Deno.env.get('AISENSY_API_KEY') && !!Deno.env.get('AISENSY_LOGIN_CAMPAIGN')) || metaConfigured())
+  && metaConfigured()
 
 /** Ten digits, 6–9 first — sehat_norm_phone's shape. */
 function tenDigits(raw: string): string | null {
@@ -115,10 +115,12 @@ Deno.serve(async (req) => {
       .order('created_at', { ascending: false }).limit(1).maybeSingle()
     if (!row) return json({ error: 'Ask for a code first.' }, 400)
     if (row.verified_at) return json({ ok: true, verified: true })
-    if (Date.parse(row.expires_at) < Date.now() || row.attempts >= MAX_GUESSES) {
+    if (Date.parse(row.expires_at) < Date.now()) {
       return json({ error: 'That code has expired. Ask for another.' }, 400)
     }
-    await db.from('phone_verifications').update({ attempts: row.attempts + 1 }).eq('id', row.id)
+    // SECURITY (audit H3): one guess claimed atomically before the comparison.
+    const { data: claimed } = await db.rpc('sehat_otp_claim_attempt', { p_table: 'phone_verifications', p_id: row.id, p_max: MAX_GUESSES })
+    if (claimed === null || claimed === undefined) return json({ error: 'That code has expired. Ask for another.' }, 400)
     if (code.length !== 6 || (await sha256Hex(`${phone}:${code}`)) !== row.code_hash) {
       return json({ error: 'That code is not right.' }, 400)
     }

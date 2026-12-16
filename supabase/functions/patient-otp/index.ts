@@ -23,6 +23,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { sendTemplate } from '../_shared/whatsapp.ts'
+import { clientIp } from '../_shared/clientIp.ts'
 
 const CODE_TTL_MINUTES = 10
 const MAX_ATTEMPTS = 5
@@ -90,6 +91,15 @@ Deno.serve(async (req) => {
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 
   if (body.action === 'request') {
+    // SECURITY (audit F-09): one address, at most 15 code requests an hour, and a platform-wide ceiling.
+    {
+      const ip = clientIp(req)
+      const [{ data: okIp }, { data: okAll }] = await Promise.all([
+        db.rpc('sehat_rate_hit', { p_key: `otp:patient:ip:${ip}`, p_limit: 15, p_window_seconds: 3600 }),
+        db.rpc('sehat_rate_hit', { p_key: `otp:patient:all`, p_limit: 1500, p_window_seconds: 3600 }),
+      ])
+      if (okIp === false || okAll === false) return json({ error: 'Too many requests. Please try again later.' }, 429)
+    }
     const hourAgo = new Date(Date.now() - 3600_000).toISOString()
     const { data: recent } = await db.from('login_codes').select('created_at')
       .eq('phone', phone).gte('created_at', hourAgo).order('created_at', { ascending: false })
@@ -123,12 +133,13 @@ Deno.serve(async (req) => {
       .order('created_at', { ascending: false }).limit(1).maybeSingle()
     const rec = row as { id: string; code_hash: string; expires_at: string; attempts: number } | null
     if (!rec || new Date(rec.expires_at) < new Date()) return json({ error: 'That code has expired. Ask for a new one.' }, 400)
-    if (rec.attempts >= MAX_ATTEMPTS) {
+    // SECURITY (audit H3): one attempt claimed atomically before the comparison.
+    const { data: claimed } = await db.rpc('sehat_otp_claim_attempt', { p_table: 'login_codes', p_id: rec.id, p_max: MAX_ATTEMPTS })
+    if (claimed === null || claimed === undefined) {
       await db.from('login_codes').update({ consumed_at: new Date().toISOString() }).eq('id', rec.id)
       return json({ error: 'Too many wrong tries. Ask for a new code.' }, 429)
     }
     if (!timingSafeEqual(await sha256Hex(code), rec.code_hash)) {
-      await db.from('login_codes').update({ attempts: rec.attempts + 1 }).eq('id', rec.id)
       return json({ error: 'That code is not right.' }, 400)
     }
     await db.from('login_codes').update({ consumed_at: new Date().toISOString() }).eq('id', rec.id)

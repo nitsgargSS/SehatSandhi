@@ -122,7 +122,7 @@ Deno.serve(async (req) => {
       .eq('id', id).eq('status', 'pending').select('id').maybeSingle()
     if (!claimed) continue
 
-    let ok = false, channel = '', lastError = '', waProvider = 'aisensy'
+    let ok = false, channel = '', lastError = '', waProvider = 'meta'
 
     // 1. WhatsApp
     const wa = await sendTemplate({

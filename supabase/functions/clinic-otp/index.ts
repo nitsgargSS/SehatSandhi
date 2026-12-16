@@ -26,6 +26,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { sendTemplate } from '../_shared/whatsapp.ts'
 import { ensureLoginFor } from '../_shared/loginAccount.ts'
+import { clientIp } from '../_shared/clientIp.ts'
 
 const CODE_TTL_MINUTES = 10
 const MAX_ATTEMPTS = 5
@@ -110,6 +111,15 @@ Deno.serve(async (req) => {
 
   // ── request ──────────────────────────────────────────────────────────────
   if (body.action === 'request') {
+    // SECURITY (audit F-09): one address, at most 15 code requests an hour, and a platform-wide ceiling.
+    {
+      const ip = clientIp(req)
+      const [{ data: okIp }, { data: okAll }] = await Promise.all([
+        supabase.rpc('sehat_rate_hit', { p_key: `otp:clinic:ip:${ip}`, p_limit: 15, p_window_seconds: 3600 }),
+        supabase.rpc('sehat_rate_hit', { p_key: `otp:clinic:all`, p_limit: 1500, p_window_seconds: 3600 }),
+      ])
+      if (okIp === false || okAll === false) return json({ error: 'Too many requests. Please try again later.' }, 429)
+    }
     // Match on the digits, however the number was typed at signup. Either side
     // of the model can log in: a business on its own number, and a doctor on
     // theirs — a visiting consultant has no listing of their own to be found by.
@@ -126,6 +136,11 @@ Deno.serve(async (req) => {
     const sameAnswer = { ok: true, message: 'If that number is registered, a code is on its way.' }
 
     if (!match) return json(sameAnswer)
+
+    // SECURITY (audit H3/F-09): at most 6 codes an hour per number.
+    const { count: lastHour } = await supabase.from('login_codes').select('id', { count: 'exact', head: true })
+      .eq('phone', phone).gte('created_at', new Date(Date.now() - 3_600_000).toISOString())
+    if ((lastHour ?? 0) >= 6) return json({ ...sameAnswer, retryInSeconds: 600 })
 
     const { data: recent } = await supabase
       .from('login_codes').select('created_at')
@@ -202,14 +217,13 @@ Deno.serve(async (req) => {
     if (new Date(rec.expires_at) < new Date()) {
       return json({ error: 'That code has expired. Ask for a new one.' }, 400)
     }
-    if (rec.attempts >= MAX_ATTEMPTS) {
-      // Burn it rather than let guessing continue against a live code.
+    // SECURITY (audit H3): claim one attempt atomically BEFORE comparing.
+    const { data: claimed } = await supabase.rpc('sehat_otp_claim_attempt', { p_table: 'login_codes', p_id: rec.id, p_max: MAX_ATTEMPTS })
+    if (claimed === null || claimed === undefined) {
       await supabase.from('login_codes').update({ consumed_at: new Date().toISOString() }).eq('id', rec.id)
       return json({ error: 'Too many wrong tries. Ask for a new code.' }, 429)
     }
-
     if (!timingSafeEqual(await sha256Hex(code), rec.code_hash)) {
-      await supabase.from('login_codes').update({ attempts: rec.attempts + 1 }).eq('id', rec.id)
       return json({ error: 'That code is not right.' }, 400)
     }
 

@@ -24,6 +24,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { esc, layout, sendEmail } from '../_shared/email.ts'
+import { clientIp } from '../_shared/clientIp.ts'
 
 const CONTACT_TO = Deno.env.get('CONTACT_TO') ?? 'contact@sehatsandhi.com'
 
@@ -85,7 +86,7 @@ Deno.serve(async (req) => {
   const url = Deno.env.get('SUPABASE_URL')!
   const db = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 
-  const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim()
+  const ip = clientIp(req)
   const ipHash = ip ? await sha256(`${url}|contact|${ip}`) : null
   if (ipHash) {
     const since = (mins: number) => new Date(Date.now() - mins * 60_000).toISOString()
