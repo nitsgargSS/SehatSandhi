@@ -13,7 +13,7 @@ import {
   StockRow, Batch, PharmacyBill, Purchase, RxForDispensing, PharmacySummary, PharmacySettings,
   PharmacyItem, PharmacyPayMethod, PurchaseLine, PAY_METHODS, GST_RATES,
   getStockReport, StockReport, getWaitingPrescriptions, markPrescription, WaitingRx,
-  getBatchAudit, setBatchPrice, peekBillNo, type BatchAudit, type PreviewLine,
+  getBatchAudit, setBatchPrice, peekBillNo, removeBatch, type BatchAudit, type PreviewLine,
 } from '../../lib/pharmacyApi'
 import { phoneProblem } from '../../lib/credentials'
 import PhoneError from '../../components/PhoneError'
@@ -947,6 +947,15 @@ function StockInFields({ unit, packSize = 1, st, set, withFree = false }: {
   )
 }
 
+/** 0377: staff add the same stock twice. Before adding, say if this batch (number and expiry) is already in stock, who added it and when. */
+async function duplicateNote(itemId: string, batch: string, expiry: string): Promise<string | null> {
+  const [bs, au] = await Promise.all([getBatches(itemId), getBatchAudit(itemId).catch(() => [] as BatchAudit[])])
+  const hit = bs.find(b => b.batch_no.trim().toLowerCase() === batch.trim().toLowerCase() && b.expiry_date === expiry)
+  if (!hit) return null
+  const a = au.find(x => x.batch_id === hit.id)
+  return `Batch ${hit.batch_no} (expiry ${shortDate(hit.expiry_date)}) is already in stock: ${hit.qty_received} added${a ? ` by ${a.added_by} on ${when(a.added_at)}` : ''}, ${hit.qty_in_hand} left.`
+}
+
 function AddStockForm({ businessId, item, onDone, onCancel }: { businessId: string; item: StockRow; onDone: () => void; onCancel: () => void }) {
   const [st, setSt] = useState<StockIn>(blankStockIn)
   const [supplier, setSupplier] = useState('')
@@ -965,7 +974,11 @@ function AddStockForm({ businessId, item, onDone, onCancel }: { businessId: stri
           const problem = Number(st.units) > 0 ? stockProblem(st) : 'Enter the quantity.'
           if (problem) { setErr(problem); return }
           setBusy(true); setErr('')
-          try { await addStock(businessId, item.id, st, item.pack_size, supplier.trim() || 'Stock added'); onDone() }
+          try {
+            const dup = await duplicateNote(item.id, st.batch, st.expiry)
+            if (dup && !window.confirm(`${dup}\n\nThis may be a duplicate. Add it again?`)) { setBusy(false); return }
+            await addStock(businessId, item.id, st, item.pack_size, supplier.trim() || 'Stock added'); onDone()
+          }
           catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
         }}>{busy ? 'Saving…' : 'Add to stock'}</button>
       </div>
@@ -1258,7 +1271,7 @@ function StockSection({ businessId, stock, canManage, reload }: { businessId: st
 }
 
 const MOVE_LABEL: Record<StockMove['kind'], string> = {
-  purchase: 'Purchased', sale: 'Sold', return: 'Returned', cancel: 'Bill cancelled', adjust: 'Count corrected', price: 'Price changed',
+  purchase: 'Purchased', sale: 'Sold', return: 'Returned', cancel: 'Bill cancelled', adjust: 'Count corrected', price: 'Price changed', void: 'Entry removed',
 }
 
 // Every movement of the medicine, so a shelf count can be matched to the
@@ -1268,7 +1281,8 @@ function StockHistory({ itemId, unit, qtyNow }: { itemId: string; unit: string; 
   const [moves, setMoves] = useState<StockMove[] | null>(null)
   useEffect(() => { if (open) getStockMoves(itemId).then(setMoves).catch(() => setMoves([])) }, [open, itemId])
   if (!open) return <button onClick={() => setOpen(true)} className="text-xs text-teal-700 mr-3">Stock history</button>
-  const totals = (moves ?? []).reduce<Record<string, number>>((t, m) => ({ ...t, [m.kind]: (t[m.kind] ?? 0) + m.qty }), {})
+  // Removed entries (0377) stay in the history, struck through, but are not counted.
+  const totals = (moves ?? []).filter(m => !m.voided).reduce<Record<string, number>>((t, m) => ({ ...t, [m.kind]: (t[m.kind] ?? 0) + m.qty }), {})
   return (
     <div className="bg-white border border-gray-200 rounded-lg p-2 text-xs space-y-1">
       <div className="flex justify-between">
@@ -1278,15 +1292,15 @@ function StockHistory({ itemId, unit, qtyNow }: { itemId: string; unit: string; 
       {moves === null ? <p className="text-gray-400">Loading…</p> : (
         <>
           <p className="text-gray-600">
-            {Object.entries(totals).filter(([k]) => k !== 'price').map(([k, v]) => `${MOVE_LABEL[k as StockMove['kind']]} ${v > 0 ? '+' : ''}${v}`).join(' · ')}
+            {Object.entries(totals).filter(([k]) => k !== 'price' && k !== 'void').map(([k, v]) => `${MOVE_LABEL[k as StockMove['kind']]} ${v > 0 ? '+' : ''}${v}`).join(' · ')}
             {' '}= <b>{qtyNow} {unit}</b> on the shelf (including expired)
           </p>
           <table className="w-full">
             <tbody>{moves.map(m => (
-              <tr key={m.id} className="border-t">
+              <tr key={m.id} className={`border-t ${m.voided && m.kind !== 'void' ? 'line-through text-gray-400' : ''}`}>
                 <td className="py-1 text-gray-500">{new Date(m.created_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' })}</td>
                 <td>{MOVE_LABEL[m.kind]}</td>
-                <td className={m.qty < 0 ? 'text-red-600' : 'text-green-700'}>{m.kind === 'price' ? `${moneyExact(m.old_mrp ?? 0)} → ${moneyExact(m.new_mrp ?? 0)}` : `${m.qty > 0 ? '+' : ''}${m.qty}`}</td>
+                <td className={m.qty < 0 ? 'text-red-600' : 'text-green-700'}>{m.kind === 'price' ? `${moneyExact(m.old_mrp ?? 0)} → ${moneyExact(m.new_mrp ?? 0)}` : m.kind === 'void' ? '' : `${m.qty > 0 ? '+' : ''}${m.qty}`}</td>
                 <td className="text-gray-500">{m.batch?.batch_no}</td>
                 <td className="text-gray-600">
                   {m.bill ? `${m.bill.bill_no} · ${m.bill.customer_name}` : m.purchase ? [m.purchase.supplier_name, m.purchase.invoice_no && `inv. ${m.purchase.invoice_no}`].filter(Boolean).join(' · ') : ''}
@@ -1313,11 +1327,17 @@ function BatchRow({ b, unit, canManage, audit, onDone }: { b: Batch; unit: strin
   const [mrp, setMrp] = useState(String(b.unit_mrp))
   const [cost, setCost] = useState(String(b.unit_cost))
   const [pwhy, setPwhy] = useState('')
+  const [removing, setRemoving] = useState(false)
+  const [rwhy, setRwhy] = useState('')
   const [err, setErr] = useState('')
   const expired = b.expiry_date < today()
   const save = async () => {
     setErr('')
     try { await adjustStock(b.id, parseInt(n, 10), why); setCounting(false); onDone() } catch (e) { setErr((e as Error).message) }
+  }
+  const doRemove = async () => {
+    setErr('')
+    try { await removeBatch(b.id, rwhy); setRemoving(false); setRwhy(''); onDone() } catch (e) { setErr((e as Error).message) }
   }
   const savePrice = async () => {
     setErr('')
@@ -1336,8 +1356,9 @@ function BatchRow({ b, unit, canManage, audit, onDone }: { b: Batch; unit: strin
           ? <>{audit.price_by}<div className="text-[11px] text-gray-400">{when(audit.price_at)} · {moneyExact(audit.old_mrp ?? 0)} → {moneyExact(audit.new_mrp ?? 0)}</div></>
           : <span className="text-gray-300">Never</span>}</td>
         {canManage && <td className="text-right whitespace-nowrap">
-          <button onClick={() => { setPricing(p => !p); setCounting(false) }} className="text-teal-700 mr-3">Edit price</button>
-          <button onClick={() => { setCounting(c => !c); setPricing(false) }} className="text-teal-700">Correct count</button>
+          <button onClick={() => { setPricing(p => !p); setCounting(false); setRemoving(false) }} className="text-teal-700 mr-3">Edit price</button>
+          <button onClick={() => { setCounting(c => !c); setPricing(false); setRemoving(false) }} className="text-teal-700 mr-3">Correct count</button>
+          <button onClick={() => { setRemoving(r => !r); setPricing(false); setCounting(false) }} className="text-red-600">Remove entry</button>
         </td>}
       </tr>
       {pricing && (
@@ -1350,6 +1371,19 @@ function BatchRow({ b, unit, canManage, audit, onDone }: { b: Batch; unit: strin
           </div>
           <p className="text-[11px] text-gray-400 mt-1">Bills already issued keep the price they were issued at. This is recorded in the stock history with your name.</p>
           <Err msg={err} />
+        </td></tr>
+      )}
+      {removing && (
+        <tr><td colSpan={8} className="py-2">
+          <div className="bg-red-50 border border-red-200 rounded-lg p-2 space-y-2">
+            <p className="text-xs text-red-800">Remove this entry as a mistake, for example the same stock added twice. It is taken out of the stock and the purchase totals, and kept in the stock history (struck through) with your name and reason. This is not for stock that was sold; for that use Correct count.</p>
+            <div className="flex flex-wrap gap-2 items-center">
+              <input className="flex-1 min-w-[220px] border border-gray-300 rounded px-2 py-1 text-xs" value={rwhy} onChange={e => setRwhy(e.target.value)} placeholder="Why? e.g. added twice by mistake" />
+              <button onClick={doRemove} className="text-xs font-semibold px-3 py-1 rounded-full bg-red-500 hover:bg-red-600 text-white">Remove entry</button>
+              <button onClick={() => setRemoving(false)} className="text-xs underline text-gray-600">Cancel</button>
+            </div>
+            <Err msg={err} />
+          </div>
         </td></tr>
       )}
       {counting && (
@@ -1403,6 +1437,9 @@ function PurchasesSection({ businessId, stock, reload }: { businessId: string; s
     if (problem) { setErr(problem); return }
     setBusy(true); setErr('')
     try {
+      // 0377: say so if any line is a batch already in stock (the same stock entered twice).
+      const notes = (await Promise.all(lines.map(l => duplicateNote(l.item_id, l.st.batch, l.st.expiry)))).filter((x): x is string => !!x)
+      if (notes.length && !window.confirm(`${notes.join('\n')}\n\nThis may be a duplicate. Save the purchase anyway?`)) { setBusy(false); return }
       await recordPurchase(businessId, supplier, invoice, date, lines.map(l => stockLine(l.item_id, l.st, l.pack_size)))
       setAdding(false); setLines([]); setSupplier(''); setInvoice(''); setDate(today())
       load(); reload()

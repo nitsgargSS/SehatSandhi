@@ -2704,6 +2704,52 @@ if (!skip()) {
     expectTrue('the public cannot look at it', anonErr !== '', 'it was allowed')
   })
 }
+// 0377 — remove an entry made by mistake (a duplicate), without touching what was sold.
+sec('pharmacy remove wrong entry')
+if (!skip()) {
+  await inRollback(async () => {
+    const asOwner = async () => {
+      await db.query(`set local role authenticated`)
+      await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.owner, role: 'authenticated', email: emails.owner })])
+    }
+    await db.query(`update businesses set pharmacy_module = true where id = $1`, [BIZ.id])
+    const item = (await db.query(`insert into pharmacy_items (business_id, name, unit, pack_size, gst_rate) values ($1, '[TEST] duplicate drops', 'bottle', 1, 12) returning id`, [BIZ.id])).rows[0].id
+    const mk = async (no, qty) => {
+      const id = (await db.query(`insert into pharmacy_batches (business_id, item_id, batch_no, expiry_date, qty_received, qty_in_hand, unit_cost, unit_mrp) values ($1, $2, $3, current_date + 300, $4, $4, 0, 100) returning id`, [BIZ.id, item, no, qty])).rows[0].id
+      await db.query(`insert into pharmacy_stock_moves (business_id, item_id, batch_id, kind, qty, recorded_by) values ($1, $2, $3, 'purchase', $4, $5)`, [BIZ.id, item, id, qty, uid.owner])
+      return id
+    }
+    const good = await mk('GOOD-1', 10)
+    const dup = await mk('DUP-1', 16)
+    await asOwner()
+    // sell one from GOOD-1 so it can no longer be removed
+    const bill = (await db.query(`select sehat_pharmacy_issue_bill($1, $2::jsonb, null, 'Dup test', null, null, 0, null) id`, [BIZ.id, JSON.stringify([{ item_id: item, qty: 1, batch_id: good }])])).rows[0].id
+    const err = async (sql, params) => { await db.query('savepoint e'); try { await db.query(sql, params); return '' } catch (e) { return e.message } finally { await db.query('rollback to savepoint e') } }
+    expectTrue('a reason is required to remove an entry', /why/i.test(await err(`select sehat_pharmacy_remove_batch($1, '')`, [dup])))
+    expectTrue('a batch that has been sold from cannot be removed', /already been sold/i.test(await err(`select sehat_pharmacy_remove_batch($1, 'added twice')`, [good])))
+    await db.query(`select sehat_pharmacy_remove_batch($1, 'Added twice by mistake')`, [dup])
+    expectTrue('removing it twice is refused', /already removed/i.test(await err(`select sehat_pharmacy_remove_batch($1, 'again')`, [dup])))
+    const moves = (await db.query(`select sehat_pharmacy_item_moves($1) m`, [item])).rows[0].m
+    const report = (await db.query(`select sehat_pharmacy_stock_report($1, current_date - 1, current_date + 1, $2) r`, [BIZ.id, item])).rows[0].r
+    await db.query('reset role')
+    const bt = (await db.query(`select qty_in_hand, voided_at is not null as gone, void_reason from pharmacy_batches where id = $1`, [dup])).rows[0]
+    expectTrue('the removed entry is at 0 and marked removed with its reason', bt.qty_in_hand === 0 && bt.gone && bt.void_reason === 'Added twice by mistake', JSON.stringify(bt))
+    expectTrue('its movements are voided, the sold batch is not', moves.filter(m => m.voided).length === 2 && moves.some(m => m.kind === 'void' && m.by) && moves.filter(m => m.kind === 'sale').every(m => !m.voided), JSON.stringify(moves.map(m => [m.kind, m.voided])))
+    const row = report.register[0]
+    expectEq('the stock register counts only the real purchase (10), not the removed 16', Number(row.received), 10)
+    expectEq('…and the closing stock is what is really on the shelf (9)', Number(row.closing), 9)
+    expectEq('the purchase list leaves the removed entry out', report.added.length, 1)
+    expectEq('the sold batch kept its stock (9)', (await db.query(`select qty_in_hand from pharmacy_batches where id = $1`, [good])).rows[0].qty_in_hand, 9)
+    // A nurse cannot remove.
+    await db.query(`set local role authenticated`)
+    await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.nurse, role: 'authenticated', email: emails.nurse })])
+    const nurse = await mk2()
+    async function mk2() { await db.query('reset role'); const id = await mk('NUR-1', 5); await db.query(`set local role authenticated`); await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.nurse, role: 'authenticated', email: emails.nurse })]); return id }
+    expectTrue('a nurse cannot remove an entry', (await err(`select sehat_pharmacy_remove_batch($1, 'nope')`, [nurse])) !== '', 'it was allowed')
+    await db.query('reset role')
+    void bill
+  })
+}
 // 0353 — a lab has no OPD unless an admin gives it.
 sec('lab no opd')
 if (!skip()) {
