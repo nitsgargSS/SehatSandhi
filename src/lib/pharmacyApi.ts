@@ -65,6 +65,8 @@ export interface Batch {
   unit_cost: number
   unit_mrp: number
   created_at: string
+  /** 0377: set when the entry was removed as a mistake (those batches are not shown). */
+  voided_at?: string | null
 }
 
 export interface PharmacyBillItem {
@@ -268,7 +270,8 @@ export async function getBatches(itemId: string): Promise<Batch[]> {
   const { data, error } = await supabase.from('pharmacy_batches').select('*')
     .eq('item_id', itemId).order('expiry_date')
   oops(error)
-  return (data ?? []).map(b => ({ ...b, unit_cost: Number(b.unit_cost), unit_mrp: Number(b.unit_mrp) })) as Batch[]
+  // Removed entries (0377) are left out here rather than in the query, so this still works before that migration is on.
+  return (data ?? []).filter(b => !b.voided_at).map(b => ({ ...b, unit_cost: Number(b.unit_cost), unit_mrp: Number(b.unit_mrp) })) as Batch[]
 }
 
 export async function adjustStock(batchId: string, counted: number, reason: string) {
@@ -435,8 +438,9 @@ export async function getBillsByIds(ids: string[]): Promise<PharmacyBill[]> {
 
 export interface StockMove {
   id: string
-  kind: 'purchase' | 'sale' | 'return' | 'cancel' | 'adjust' | 'price'
+  kind: 'purchase' | 'sale' | 'return' | 'cancel' | 'adjust' | 'price' | 'void'
   qty: number
+  voided: boolean
   reason: string | null
   created_at: string
   batch: { batch_no: string } | null
@@ -451,9 +455,9 @@ export interface StockMove {
 export async function getStockMoves(itemId: string): Promise<StockMove[]> {
   const { data, error } = await supabase.rpc('sehat_pharmacy_item_moves', { p_item: itemId })
   oops(error)
-  type Row = { id: string; kind: StockMove['kind']; qty: number; reason: string | null; created_at: string; batch_no: string | null; bill_no: string | null; customer_name: string | null; supplier_name: string | null; invoice_no: string | null; by: string | null; old_mrp: number | null; new_mrp: number | null }
+  type Row = { id: string; kind: StockMove['kind']; qty: number; reason: string | null; created_at: string; batch_no: string | null; bill_no: string | null; customer_name: string | null; supplier_name: string | null; invoice_no: string | null; by: string | null; old_mrp: number | null; new_mrp: number | null; voided?: boolean }
   return ((data ?? []) as Row[]).map(r => ({
-    id: r.id, kind: r.kind, qty: r.qty, reason: r.reason, created_at: r.created_at, by: r.by,
+    id: r.id, kind: r.kind, qty: r.qty, reason: r.reason, created_at: r.created_at, by: r.by, voided: !!r.voided,
     old_mrp: r.old_mrp == null ? null : Number(r.old_mrp), new_mrp: r.new_mrp == null ? null : Number(r.new_mrp),
     batch: r.batch_no ? { batch_no: r.batch_no } : null,
     bill: r.bill_no ? { bill_no: r.bill_no, customer_name: r.customer_name ?? '' } : null,
@@ -468,6 +472,12 @@ export async function getBatchAudit(itemId: string): Promise<BatchAudit[]> {
   const { data, error } = await supabase.rpc('sehat_pharmacy_batch_audit', { p_item: itemId })
   oops(error)
   return ((data ?? []) as BatchAudit[]).map(r => ({ ...r, old_mrp: r.old_mrp == null ? null : Number(r.old_mrp), new_mrp: r.new_mrp == null ? null : Number(r.new_mrp) }))
+}
+
+/** 0377: remove an entry made by mistake (a duplicate). Refused once any of it has been sold. A reason is required. */
+export async function removeBatch(batchId: string, reason: string) {
+  const { error } = await supabase.rpc('sehat_pharmacy_remove_batch', { p_batch: batchId, p_reason: reason })
+  oops(error)
 }
 
 /** 0375: correct a batch's price (per selling unit). A reason is required; past bills keep the price they were issued at. */
