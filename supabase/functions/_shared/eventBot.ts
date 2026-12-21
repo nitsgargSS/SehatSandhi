@@ -86,8 +86,13 @@ export async function eventBot(db: any, e: { phone: string; name: string | null;
   const isAsk = /^(ask|question|sawal|सवाल)\b/.test(word) || id === 'ev:ask'
   const isBring = id === 'ev:bring'
   // Also while a question is being typed: "call me" there is a request for a person, not a question.
+  // Someone who has been talking to the event bot in the last hour: a plain message from them is a question for us,
+  // not a patient's request (a doctor who comes back later to book as a patient still reaches the patient bot).
+  const { data: th } = await db.from('wa_inbox_threads').select('last_in_at').eq('phone', phone).maybeSingle()
+  const recent = !!th?.last_in_at && Date.now() - Date.parse(th.last_in_at) < IDLE_MS
+  const freeText = recent && !id && raw.length > 0 && !live
   const wantsHuman = id === 'ev:human' || (!!lead && live !== 'name' && live !== 'clinic' && HUMAN.test(raw.toLowerCase()))
-  if (!(isRsvp || isDemo || isAsk || isBring || wantsHuman || live)) return null
+  if (!(isRsvp || isDemo || isAsk || isBring || wantsHuman || live || freeText)) return null
 
   // Meta can deliver one message twice (the live number is on two accounts): answer it once. Claimed only now,
   // after this is known to be an event message, so an ordinary patient message still reaches the normal bot.
@@ -104,6 +109,17 @@ export async function eventBot(db: any, e: { phone: string; name: string | null;
     await setState(null)
     await send(db, phone, from, [text('🙏 Sure — someone from our team will reach out to you shortly.')])
     return 'event: asked for a person'
+  }
+
+  // ---- a plain message right after talking to the bot: a question for us -------------------------------------
+  if (freeText && !isRsvp && !isDemo && !isAsk && !isBring && !wantsHuman) {
+    if (raw.length < 10) {
+      await send(db, phone, from, [buttons('Anything else?', [['ev:ask', 'Ask a question'], ['ev:human', 'Talk to a person'], ['ev:demo', 'Try as a patient']])])
+      return 'event: short message'
+    }
+    await db.from('event_questions').insert({ event: 'doctors-meet', name: lead?.name ?? e.name, phone, question: raw.slice(0, 400) })
+    await send(db, phone, from, [buttons('Thanks — we have your message and will answer it personally.', [['ev:human', 'Talk to a person'], ['ev:ask', 'Ask another question']])])
+    return 'event: message saved as a question'
   }
 
   // ---- a conversation already going ----------------------------------------------------------------------
