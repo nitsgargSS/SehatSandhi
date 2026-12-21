@@ -15,6 +15,8 @@ export default function WhatsAppInbox() {
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [picked, setPicked] = useState<'human' | 'all' | null>(null)
   const [err, setErr] = useState('')
+  const [draft, setDraft] = useState('')
+  const [sending, setSending] = useState(false)
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('sehat_admin_wa_threads')
@@ -38,6 +40,21 @@ export default function WhatsAppInbox() {
     await load()
   }
   const cur = threads.find(t => t.phone === open)
+  const canReply = !!cur?.last_in_at && Date.now() - Date.parse(cur.last_in_at) < 24 * 3600e3
+  const reply = async () => {
+    if (!cur || !draft.trim()) return
+    setSending(true); setErr('')
+    const { data, error } = await supabase.functions.invoke('wa-inbox-reply', { body: { phone: cur.phone, text: draft.trim() } })
+    setSending(false)
+    if (error || !data?.ok) {
+      // A refusal comes back as a response body; read the reason out of it.
+      let why = data?.error as string | undefined
+      if (!why && error && 'context' in error) { try { why = (await (error as { context: Response }).context.json())?.error } catch { /* fall through */ } }
+      setErr(why || 'Could not send. Please try again.'); return
+    }
+    setDraft('')
+    const { data: m } = await supabase.rpc('sehat_admin_wa_thread', { p_phone: cur.phone }); setMsgs((m ?? []) as Msg[])
+  }
 
   return (
     <div className="space-y-3">
@@ -86,6 +103,14 @@ export default function WhatsAppInbox() {
                   </div>
                 ))}
               </div>
+              {canReply ? (
+                <div className="flex gap-2 items-end">
+                  <textarea className="input-field flex-1" rows={2} maxLength={1000} placeholder="Reply on WhatsApp…" value={draft} onChange={e => setDraft(e.target.value)} />
+                  <button className="btn-teal py-2 px-4" disabled={sending || !draft.trim()} onClick={reply}>{sending ? 'Sending…' : 'Send'}</button>
+                </div>
+              ) : (
+                <p className="text-xs text-gray-500">More than 24 hours since they last wrote, so WhatsApp will not deliver a free message. Call them, or wait until they write again.</p>
+              )}
             </div>
           )}
         </div>
