@@ -13,7 +13,7 @@ export default function WhatsAppInbox() {
   const [threads, setThreads] = useState<Thread[]>([])
   const [open, setOpen] = useState<string | null>(null)
   const [msgs, setMsgs] = useState<Msg[]>([])
-  const [filter, setFilter] = useState<'human' | 'all'>('human')
+  const [picked, setPicked] = useState<'human' | 'all' | null>(null)
   const [err, setErr] = useState('')
 
   const load = useCallback(async () => {
@@ -29,6 +29,8 @@ export default function WhatsAppInbox() {
   }, [open])
 
   const waiting = (t: Thread) => t.needs_human && !t.resolved_at
+  // Until a choice is made: people waiting for a person if there are any, otherwise everyone.
+  const filter = picked ?? (threads.some(waiting) ? 'human' : 'all')
   const list = threads.filter(t => filter === 'all' || waiting(t))
   const resolve = async (phone: string, reopen: boolean) => {
     const { error } = await supabase.rpc('sehat_admin_wa_resolve', { p_phone: phone, p_open: reopen })
@@ -43,7 +45,7 @@ export default function WhatsAppInbox() {
         <b>{threads.filter(waiting).length} waiting for a person</b>
         <span className="text-gray-500">· {threads.length} conversations kept</span>
         <span className="flex-1" />
-        <select className="input-field w-auto" value={filter} onChange={e => setFilter(e.target.value as 'human' | 'all')}>
+        <select className="input-field w-auto" value={filter} onChange={e => setPicked(e.target.value as 'human' | 'all')}>
           <option value="human">Waiting for a person</option><option value="all">All conversations</option>
         </select>
       </div>
