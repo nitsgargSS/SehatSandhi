@@ -19,6 +19,7 @@ import InternationalAdminPanel from './InternationalAdminPanel'
 import FinanceAdminPanel from './FinanceAdminPanel'
 import CarePartnersPanel from './CarePartnersPanel'
 import EventLeadsPanel from './EventLeadsPanel'
+import WhatsAppInbox from './WhatsAppInbox'
 import PartnersPanel from './PartnersPanel'
 import InsightsPanel from './InsightsPanel'
 import LeadsPanel from './LeadsPanel'
@@ -56,7 +57,7 @@ interface BusinessRow extends Business {
   verification_notes?: string | null
 }
 
-type Tab = 'pending' | 'all' | 'leads' | 'privacy' | 'whatsapp' | 'camps' | 'coupons' | 'billing' | 'reports' | 'partners' | 'international' | 'emi' | 'care' | 'meet'
+type Tab = 'pending' | 'all' | 'leads' | 'privacy' | 'whatsapp' | 'camps' | 'coupons' | 'billing' | 'reports' | 'partners' | 'international' | 'emi' | 'care' | 'meet' | 'inbox'
   | 'insights' | 'gst' | 'team' | 'account' | 'sandbox' | 'messages' | 'social'
 
 // 0145: what a manager's panel shows. Billing is view-only for them. WhatsApp
@@ -880,6 +881,8 @@ export default function AdminDashboard() {
               { id: 'care', label: 'Care Partners', count: 0, badge: false },
               // 0367: the doctors' meet registrations and survey answers.
               { id: 'meet', label: 'Doctors meet', count: 0, badge: false },
+              // 0379: conversations kept from the WhatsApp number, and people who asked for a person.
+              { id: 'inbox', label: 'WhatsApp inbox', count: 0, badge: false },
               { id: 'team', label: 'Team', count: 0, badge: false },
               { id: 'account', label: 'Account', count: 0, badge: false },
               // Only reachable while pointed at the sandbox backend — the purge
@@ -2142,6 +2145,7 @@ export default function AdminDashboard() {
           {tab === 'emi' && !isManager && <FinanceAdminPanel />}
           {tab === 'care' && !isManager && <CarePartnersPanel />}
           {tab === 'meet' && !isManager && <EventLeadsPanel />}
+          {tab === 'inbox' && !isManager && <WhatsAppInbox />}
 
           {tab === 'account' && (
             <div className="space-y-6 max-w-xl">

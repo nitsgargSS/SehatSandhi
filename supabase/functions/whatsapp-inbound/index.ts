@@ -48,6 +48,7 @@ import { corsHeaders, json } from '../_shared/cors.ts'
 import { carry, type Session, step, toMeta } from '../_shared/bot.ts'
 import { graphSend } from '../_shared/whatsapp.ts'
 import { locate } from '../_shared/geocode.ts'
+import { eventBot } from '../_shared/eventBot.ts'
 
 // deno-lint-ignore no-explicit-any
 type Any = any
@@ -396,7 +397,11 @@ Deno.serve(async (req) => {
     }
   }
   const line = own || (e.toPhoneId && clinicIds.includes(e.toPhoneId)) ? 'clinic' : e.toPhoneId && botIds.includes(e.toPhoneId) ? 'main' : null
-  const bot = signed && line ? await runBot(db, e, line, own?.token) : null
+  // 0378: the doctors' meet — RSVP / DEMO / ASK from the group invite's links. Only on the main bot line.
+  const meet = signed && line === 'main' && !own && e.toPhoneId && !e.media && !e.location
+    ? await eventBot(db, { phone: e.phone, name: e.name, text: e.text, replyId: e.replyId ?? null, toPhoneId: e.toPhoneId }).catch((err: Error) => `event: error ${String(err.message).slice(0, 150)}`)
+    : null
+  const bot = meet ? meet : signed && line ? await runBot(db, e, line, own?.token) : null
   await log(!error, (error ? `handle_inbound: ${error.message}` : `saved${e.name ? ` (${e.name})` : ''}${optedIn ? ' · opted in to tips' : ''}`)
     + (bot ? ` · ${bot}` : ''))
   return json({ ok: true, saved: !error, optedIn })
