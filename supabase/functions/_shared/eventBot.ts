@@ -7,6 +7,7 @@
 // Never says "ABDM certified", never mentions insurance or referral money; the demo is clearly a sample.
 // deno-lint-ignore-file no-explicit-any
 import { graphSend } from './whatsapp.ts'
+import { ADMIN_EMAIL, esc, sendEmail } from './email.ts'
 
 export const EVENT = {
   title: 'Sehatsandhi Launch Symposium',
@@ -105,6 +106,18 @@ export async function eventBot(db: any, e: { phone: string; name: string | null;
   await keep(db, phone, 'in', raw || id, lead?.name ?? e.name)
   if (wantsHuman) {
     const now = new Date().toISOString()
+    // Tell the team — once per request (not again while the person is still waiting).
+    const { data: cur } = await db.from('wa_inbox_threads').select('needs_human, resolved_at').eq('phone', phone).maybeSingle()
+    const alreadyWaiting = !!cur?.needs_human && !cur?.resolved_at
+    if (!alreadyWaiting) {
+      const who = lead?.name ?? e.name ?? 'A doctor'
+      const where = lead?.clinic_name ? ` (${lead.clinic_name})` : ''
+      await sendEmail({
+        to: ADMIN_EMAIL, toName: 'Sehatsandhi Admin', subject: `${who} asked to speak to a person — WhatsApp`,
+        html: `<p><b>${esc(who)}</b>${esc(where)} asked to speak to a person on WhatsApp.</p><p>Their message: <i>${esc(raw)}</i></p><p>Number: <b>+${esc(phone)}</b></p><p>Reply from the admin dashboard → WhatsApp inbox, or call them.</p>`,
+        text: `${who}${where} asked to speak to a person on WhatsApp.\nTheir message: ${raw}\nNumber: +${phone}\nReply from the admin dashboard → WhatsApp inbox, or call them.`,
+      }).catch(() => undefined)
+    }
     await db.from('wa_inbox_threads').update({ needs_human: true, needs_human_at: now, resolved_at: null, updated_at: now }).eq('phone', phone)
     await setState(null)
     await send(db, phone, from, [text('🙏 Sure — someone from our team will reach out to you shortly.')])
