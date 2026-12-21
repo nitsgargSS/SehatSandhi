@@ -70,7 +70,7 @@ async function send(db: any, to: string, from: string, msgs: Msg[]) {
 const HUMAN = /(^|\s)(human|agent|insaan|call me|speak to (someone|a person)|talk to (someone|a person)|baat karni|baat karna|mujhse baat|कॉल करें|बात करनी|बात करना|किसी से बात)/i
 
 /** Returns what it did (for the log), or null when this message is not for the event. */
-export async function eventBot(db: any, e: { phone: string; name: string | null; text: string | null; replyId: string | null; toPhoneId: string }): Promise<string | null> {
+export async function eventBot(db: any, e: { phone: string; name: string | null; text: string | null; replyId: string | null; toPhoneId: string; id?: string | null }): Promise<string | null> {
   if (Date.now() > EVENT.endsAfter) return null
   const { phone, toPhoneId: from } = e
   const raw = String(e.text ?? '').trim()
@@ -88,6 +88,13 @@ export async function eventBot(db: any, e: { phone: string; name: string | null;
   // Also while a question is being typed: "call me" there is a request for a person, not a question.
   const wantsHuman = id === 'ev:human' || (!!lead && live !== 'name' && live !== 'clinic' && HUMAN.test(raw.toLowerCase()))
   if (!(isRsvp || isDemo || isAsk || isBring || wantsHuman || live)) return null
+
+  // Meta can deliver one message twice (the live number is on two accounts): answer it once. Claimed only now,
+  // after this is known to be an event message, so an ordinary patient message still reaches the normal bot.
+  if (e.id) {
+    const { data: mine, error: cErr } = await db.rpc('sehat_wa_claim_message', { p_message_id: e.id, p_line: 'event' })
+    if (!cErr && mine === false) return 'event: another copy of this message is being answered'
+  }
 
   // From here the conversation is kept in the admin inbox (0379).
   await keep(db, phone, 'in', raw || id, lead?.name ?? e.name)
@@ -140,7 +147,7 @@ export async function eventBot(db: any, e: { phone: string; name: string | null;
     return 'event: asked for question'
   }
   if (isBring) {
-    await send(db, phone, from, [text(`Forward this to a fellow doctor 👇\n\n🙏 *${EVENT.title}*\n${EVENT.when}\n📍 ${EVENT.where}\nConfirm your seat: ${invite('RSVP')}`)])
+    await send(db, phone, from, [text(`Forward this to a fellow doctor 👇\n\n🙏 *${EVENT.title}*\n${EVENT.when}\n📍 ${EVENT.where}\nConfirm your seat: ${invite('RSVP Dr ____, Hospital ____')}`)])
     return 'event: bring a colleague'
   }
 
