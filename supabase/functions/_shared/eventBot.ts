@@ -30,7 +30,7 @@ const buttons = (body: string, opts: [string, string][]): Msg => ({
 
 /** "RSVP – Dr Sharma, Sharma Hospital" → name and hospital. Either may be missing. */
 export function parseRsvp(raw: string): { name: string; clinic: string } {
-  const rest = raw.replace(/^\s*(rsvp|confirm|seat|रजिस्टर|पक्की)\b[\s:.\-–—]*/i, '').replace(/[_]{2,}/g, ' ').trim()
+  const rest = raw.replace(/^\s*(rsvp|confirm|seat|रजिस्टर|पक्की)\b[\s:.\-–—]*/i, '').replace(/[_\-–—.…]{2,}/g, ' ').trim()
   if (!rest || /^(dr\.?)?\s*$/i.test(rest)) return { name: '', clinic: '' }
   const parts = rest.split(/\s*(?:,|\n|\||–|—|\s-\s|\bhospital\s*[:\-]|\bclinic\s*[:\-])\s*/i).map(s => s.trim()).filter(Boolean)
   // Leftovers of the blanks in the invite link ("Dr ____, Hospital ____"): stray underscores, a leading "Hospital"/"Clinic" label.
@@ -177,7 +177,7 @@ export async function eventBot(db: any, e: { phone: string; name: string | null;
     return 'event: asked for question'
   }
   if (isBring) {
-    await send(db, phone, from, [text(`Forward this to a fellow doctor 👇\n\n🙏 *${EVENT.title}*\n${EVENT.when}\n📍 ${EVENT.where}\nConfirm your seat: ${invite('RSVP Dr ____, Hospital ____')}`)])
+    await send(db, phone, from, [text(`Forward this to a fellow doctor 👇\n\n🙏 *${EVENT.title}*\n${EVENT.when}\n📍 ${EVENT.where}\nConfirm your seat: ${invite('RSVP Dr ')}`)])
     return 'event: bring a colleague'
   }
 
