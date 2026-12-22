@@ -45,7 +45,7 @@ function confirmation(name: string, clinic: string, token: string | null): Msg[]
   const dr = /^dr\.?\s/i.test(name) ? name.replace(/^dr\.?\s+/i, 'Dr. ') : `Dr. ${name}`
   return [
     text(`✅ ${dr}, your seat is confirmed.\n${clinic ? `${clinic}\n` : ''}\n*${EVENT.title}*\n📅 ${EVENT.when}\n📍 ${EVENT.where}\n🍸 Drinks · Dinner · Fun · Talks by doctors\n\nMap: ${EVENT.maps}`),
-    ...(token ? [text(`We are preparing your own clinic setup. See it now:\n${EVENT.site}/demo/${token}`)] : []),
+    ...(token ? [text(`We have prepared a test setup of your clinic. Take a look:\n${EVENT.site}/demo/${token}`)] : []),
     buttons('What next?', [['ev:demo', 'Try as a patient'], ['ev:ask', 'Ask a question'], ['ev:bring', 'Invite a colleague']]),
   ]
 }
