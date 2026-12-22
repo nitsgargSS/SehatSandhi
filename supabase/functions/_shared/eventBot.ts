@@ -33,7 +33,8 @@ export function parseRsvp(raw: string): { name: string; clinic: string } {
   const rest = raw.replace(/^\s*(rsvp|confirm|seat|रजिस्टर|पक्की)\b[\s:.\-–—]*/i, '').replace(/[_]{2,}/g, ' ').trim()
   if (!rest || /^(dr\.?)?\s*$/i.test(rest)) return { name: '', clinic: '' }
   const parts = rest.split(/\s*(?:,|\n|\||–|—|\s-\s|\bhospital\s*[:\-]|\bclinic\s*[:\-])\s*/i).map(s => s.trim()).filter(Boolean)
-  const clean = (s: string) => s.replace(/^(name|naam|नाम)\s*[:\-]\s*/i, '').slice(0, 100).trim()
+  // Leftovers of the blanks in the invite link ("Dr ____, Hospital ____"): stray underscores, a leading "Hospital"/"Clinic" label.
+  const clean = (s: string) => s.replace(/_+/g, ' ').replace(/^(name|naam|नाम)\s*[:\-]\s*/i, '').replace(/^(hospital|clinic)\s*[:\-]?\s+(?=\S)/i, '').replace(/\s+/g, ' ').slice(0, 100).trim()
   // An unfilled blank ("Dr ____, Hospital ____") leaves only the labels: treat those as nothing.
   const name = clean(parts[0] ?? ''), clinic = clean(parts.slice(1).join(', ')).slice(0, 120)
   return { name: /^dr\.?$/i.test(name) ? '' : name, clinic: /^(hospital|clinic)$/i.test(clinic) ? '' : clinic }
