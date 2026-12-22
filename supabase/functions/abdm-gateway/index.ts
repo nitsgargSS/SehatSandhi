@@ -6,6 +6,7 @@
 //   • Sehatsandhi staff, from the app (a signed-in session; actions below):
 //       { action: 'ping' }               are the credentials accepted? (Sehatsandhi admin only)
 //       { action: 'certificate' }        can we load ABDM's public key? (admin only)
+//       { action: 'bridge-check' }       what callback URL and services does ABDM hold for us? (admin only; read-only)
 //       ABHA creation by Aadhaar OTP (any staff of a clinic ABDM is switched on for):
 //       { action: 'abha-otp', businessId, aadhaar, consent, consentVersion }   send the OTP
 //       { action: 'abha-enrol', businessId, txnId, otp, mobile? }              create / find the ABHA
@@ -34,7 +35,7 @@
 
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { caller } from '../_shared/caller.ts'
-import { checkSession, abdmPublicKey, abhaCall, abhaCallRaw, gatewayCall, abdmJwks, jwksSource, config, isConfigured } from '../_shared/abdm/client.ts'
+import { checkSession, abdmPublicKey, abhaCall, abhaCallRaw, gatewayCall, gatewayRequest, abdmJwks, jwksSource, config, isConfigured } from '../_shared/abdm/client.ts'
 import { parseShare, buildOnShare, verifyJwt, type Jwk } from '../_shared/abdm/share.ts'
 import { encryptForAbdm } from '../_shared/abdm/crypto.ts'
 import {
@@ -87,6 +88,20 @@ Deno.serve(async (req) => {
       const alg = key.algorithm as RsaHashedKeyAlgorithm
       return json({ ok: true, algorithm: alg.name, hash: (alg.hash as { name: string }).name, modulusBits: alg.modulusLength })
     } catch (e) { return json({ ok: false, error: (e as Error).message }) }
+  }
+  // The callback URL ABDM calls (the "bridge"). Only ever OUR own function URL, never one from the request.
+  const ourUrl = `${(Deno.env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '')}/functions/v1/abdm-gateway`
+  // Confirmed on the sandbox 22 Dec 2026: GET /api/hiecm/gateway/v3/bridge-services answers { bridge: { url, active }, services: [] }.
+  // (Setting the URL needs no code: it is already registered. Services, i.e. the HFR facility id, come once a facility exists.)
+  const BRIDGE_READ = ['/api/hiecm/gateway/v3/bridge-services']
+  if (body.action === 'bridge-check') {
+    const tried: { path: string; status: number }[] = []
+    for (const path of BRIDGE_READ) {
+      const r = await gatewayRequest('GET', path).catch(() => ({ status: 0, body: {} as unknown }))
+      tried.push({ path, status: r.status })
+      if (r.status >= 200 && r.status < 300) return json({ ok: true, ourUrl, path, abdm: r.body, tried })
+    }
+    return json({ ok: false, ourUrl, tried })
   }
   return json({ error: 'unknown action' }, 400)
 })
@@ -300,17 +315,21 @@ async function patientShare(req: Request): Promise<Response> {
   const requestId = req.headers.get('REQUEST-ID') ?? ''
   if (!s || !requestId) return json({ error: 'invalid share' }, 400)
 
+  const t0 = Date.now()
   const work = (async () => {
     const db = caller(new Request('http://x', { headers: { Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}` } }))!.asService
     const { data, error } = await db.rpc('sehat_abdm_receive_share', {
       p_hip: s.hipId, p_counter: s.counter, p_request: requestId, p_address: s.abhaAddress, p_number: s.abhaNumber,
       p_name: s.name, p_gender: s.gender, p_year: s.year, p_month: s.month, p_day: s.day, p_phone: s.phone,
     })
+    const tRpc = Date.now() - t0
     const reply = !error && data
       ? buildOnShare(requestId, s, (data as { token_number: number }).token_number)
       : buildOnShare(requestId, null, null, { code: 'ABDM-9999', message: error ? 'Could not register the share' : 'This facility is not set up for Scan & Share' })
     const r = await gatewayCall('/api/hiecm/patient-share/v3/on-share', reply).catch(() => ({ status: 0, body: {} }))
     if (data) await db.from('abdm_shares').update({ reply_status: String(r.status) }).eq('request_id', requestId)
+    // Timing only, nothing that identifies the patient. ABDM expects the profile-on-share answer within 10 seconds of the callback.
+    console.log(`abdm share: saved in ${tRpc} ms, on-share answered in ${Date.now() - t0} ms (HTTP ${r.status})`)
   })()
   // deno-lint-ignore no-explicit-any
   const rt = (globalThis as any).EdgeRuntime

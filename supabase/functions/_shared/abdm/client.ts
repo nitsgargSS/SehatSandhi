@@ -94,6 +94,21 @@ export async function gatewayCall(path: string, body: unknown) {
   return first.status === 401 ? await go(true) : first
 }
 
+/** Any call to the ABDM gateway itself (GET/PATCH/PUT): the bridge URL and the services registered for it. Retries once on 401. */
+export async function gatewayRequest(method: string, path: string, body?: unknown) {
+  const c = config()
+  const go = async (force: boolean) => {
+    const res = await fetch(`${c.gateway}${path}`, {
+      method,
+      headers: { ...baseHeaders(), 'X-CM-ID': c.cmId, Authorization: `Bearer ${await token(force)}` },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    return { status: res.status, body: await res.json().catch(() => ({})) as unknown }
+  }
+  const first = await go(false)
+  return first.status === 401 ? await go(true) : first
+}
+
 let jwksCache: { keys: unknown[]; at: number; source: string } | null = null
 /**
  * ABDM's public signing keys, cached for an hour. CARE's ABDM plugin (ABDM's own reference
