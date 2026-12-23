@@ -12,6 +12,19 @@ import { SOLUTIONS } from './meet/solutions'
 // Posts to the event-register edge function (0367). Not for search engines: it is shared by QR and
 // message with the doctors invited. The same mobile filling it twice updates the same entry.
 
+// Same details as the WhatsApp invite (supabase/functions/_shared/eventBot.ts): change both together.
+const EVENT_NAME = 'Sehatsandhi Launch Symposium'
+const EVENT_WHEN = 'Saturday, 16 January 2027 · from 8:00 PM'
+const EVENT_WHERE = 'Aviary, Yamunanagar'
+const EVENT_MAP = 'https://www.google.com/maps/search/?api=1&query=Aviary+Yamunanagar'
+
+function EventLine({ className }: { className: string }) {
+  return (
+    <p className={className}>
+      {EVENT_WHEN} · <a className="text-teal-700 underline" href={EVENT_MAP} target="_blank" rel="noreferrer">{EVENT_WHERE}</a>
+    </p>
+  )
+}
 
 type F = {
   name: string; phone: string; email: string; speciality: string; clinic_name: string; city: string
@@ -81,7 +94,8 @@ export default function DoctorsMeet() {
           <div className="max-w-xl card text-center">
             <CheckCircle2 className="w-10 h-10 text-teal-500 mx-auto mb-3" />
             <h1 className="text-2xl font-bold text-navy-700">Thank you, {f.name.split(' ')[0]}</h1>
-            <p className="text-gray-600 mt-2">{f.attending === 'no' ? 'Thank you for letting us know. We will keep you updated.' : 'You are registered. We are preparing your clinic setup for the day. The date, venue and time will be shared with you on WhatsApp.'}</p>
+            <p className="text-gray-600 mt-2">{f.attending === 'no' ? 'Thank you for letting us know. We will keep you updated.' : 'You are registered. We are preparing your clinic setup for the day. See you there.'}</p>
+            {f.attending !== 'no' && <EventLine className="text-navy-700 font-semibold mt-3" />}
             <p className="text-gray-600 mt-4 text-sm">Any question, any time, on WhatsApp</p>
             {demo && f.attending !== 'no' && (
               <div className="mt-5 rounded-xl bg-teal-50 border border-teal-200 p-4">
@@ -109,7 +123,8 @@ export default function DoctorsMeet() {
           <section className="mb-10">
             <h1 className="text-3xl sm:text-4xl font-bold text-navy-700">Your clinic, set up and ready to try, before you leave</h1>
             <p className="text-gray-600 mt-3 text-lg">Register for the doctors’ meet and tell us what you would like to fix. We will set up a demo of your own clinic, with your name on it, and you can open it as soon as you register.</p>
-            <p className="text-gray-500 mt-2">Date, venue and time will be shared with you on WhatsApp.</p>
+            <p className="text-teal-700 font-semibold mt-4">{EVENT_NAME}</p>
+            <EventLine className="text-navy-700 font-semibold" />
             <a href="#register" className="btn-teal mt-4 inline-flex">Register for the meet</a>
           </section>
 
@@ -123,7 +138,7 @@ export default function DoctorsMeet() {
 
           <section className="card space-y-3">
             <h2 className="font-bold text-navy-700">Will you attend?</h2>
-            <p className="text-xs text-gray-500">The date, venue and time will be shared with you on WhatsApp.</p>
+            <EventLine className="text-sm text-gray-600" />
             <div className="flex flex-wrap gap-2">
               {([['yes', 'Yes, I will attend'], ['maybe', 'Maybe'], ['no', 'Cannot make it']] as const).map(([v, l]) => (
                 <button key={v} type="button" onClick={() => set('attending', v)}
