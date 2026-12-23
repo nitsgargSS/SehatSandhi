@@ -5,7 +5,7 @@ import { ABHA_CONSENT_TEXT } from '../../lib/abhaConsent'
 
 // NHA CRT_ABHA_102: the terms word for word with an explicit "I agree", then five declarations
 // each with its own checkbox, then two confirmations that name the logged-in staff member and the
-// patient (filled in, never typed). Nothing proceeds until every required box is ticked.
+// patient (filled in from the record; typed only when there is no record yet). Nothing proceeds until every required box is ticked.
 // Declaration 2 (creating with a document other than Aadhaar) stays unticked in an Aadhaar flow;
 // ticking it is refused here. A private entity removes the word "government" (this is a private product).
 
@@ -24,9 +24,12 @@ export default function AbhaConsentPanel({ businessId, beneficiaryName, onReady 
   const [patient, setPatient] = useState(false)
   const [who, setWho] = useState('')
   useEffect(() => { supabase.rpc('sehat_mo_actor_name', { p_business: businessId }).then(({ data }) => setWho(typeof data === 'string' ? data : '')) }, [businessId])
-  const ready = agreed && boxes[0] && !boxes[1] && boxes[2] && boxes[3] && boxes[4] && worker && patient
+  // Registering with ABHA there is no patient record yet, so staff give the name here first.
+  const [typed, setTyped] = useState('')
+  const name = beneficiaryName || typed.trim()
+  const ready = agreed && boxes[0] && !boxes[1] && boxes[2] && boxes[3] && boxes[4] && worker && patient && !!name
   useEffect(() => { onReady(ready) }, [ready, onReady])
-  const pt = beneficiaryName || 'the beneficiary'
+  const pt = name || 'the beneficiary'
   const row: React.CSSProperties = { display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, color: BIZ.ink, lineHeight: 1.5 }
   return (
     <div style={{ display: 'grid', gap: 10 }}>
@@ -46,8 +49,15 @@ export default function AbhaConsentPanel({ businessId, beneficiaryName, onReady 
         <input type="checkbox" checked={worker} onChange={e => setWorker(e.target.checked)} style={{ marginTop: 3 }} />
         <span>I, <b>{who || 'the staff member logged in'}</b>, confirm that I have duly informed and explained the beneficiary of the contents of consent for aforementioned purposes.</span>
       </label>
+      {!beneficiaryName && (
+        <label style={{ display: 'grid', gap: 4, marginLeft: 22, fontSize: 13, color: BIZ.ink }}>
+          Patient's name (needed for their consent)
+          <input value={typed} maxLength={80} onChange={e => { setTyped(e.target.value); setPatient(false) }}
+            style={{ padding: '8px 10px', borderRadius: 8, border: `1px solid ${BIZ.border}`, maxWidth: 320 }} />
+        </label>
+      )}
       <label style={{ ...row, marginLeft: 22 }}>
-        <input type="checkbox" checked={patient} onChange={e => setPatient(e.target.checked)} style={{ marginTop: 3 }} />
+        <input type="checkbox" checked={patient} disabled={!name} onChange={e => setPatient(e.target.checked)} style={{ marginTop: 3 }} />
         <span>I, <b>{pt}</b>, have been explained about the consent as stated above and hereby provide my consent for the aforementioned purposes.</span>
       </label>
     </div>
