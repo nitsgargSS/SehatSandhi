@@ -88,6 +88,7 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
     <div style={box}>
       {header}
       <AbhaCompare memberId={existing.member_id} profile={p} />
+      <AbhaCardView businessId={businessId} txnId={got.txnId} />
       {errBox}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button style={primary(false)} onClick={() => onOpenPatient(existing.member_id)}>Open {existing.name}</button>
