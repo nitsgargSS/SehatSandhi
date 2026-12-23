@@ -6,6 +6,7 @@
 //   • Sehatsandhi staff, from the app (a signed-in session; actions below):
 //       { action: 'ping' }               are the credentials accepted? (Sehatsandhi admin only)
 //       { action: 'certificate' }        can we load ABDM's public key? (admin only)
+//       { action: 'link-facility', businessId }   link its HFR id to our client id (admin only; sandbox)
 //       { action: 'bridge-check' }       what callback URL and services does ABDM hold for us? (admin only; read-only)
 //       ABHA creation by Aadhaar OTP (any staff of a clinic ABDM is switched on for):
 //       { action: 'abha-otp', businessId, aadhaar, consent, consentVersion }   send the OTP
@@ -35,7 +36,7 @@
 
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { caller } from '../_shared/caller.ts'
-import { checkSession, abdmPublicKey, abhaCall, abhaCallRaw, gatewayCall, gatewayRequest, abdmJwks, jwksSource, config, isConfigured } from '../_shared/abdm/client.ts'
+import { checkSession, abdmPublicKey, abhaCall, abhaCallRaw, gatewayCall, gatewayRequest, linkFacility, abdmJwks, jwksSource, config, isConfigured } from '../_shared/abdm/client.ts'
 import { parseShare, buildOnShare, verifyJwt, type Jwk } from '../_shared/abdm/share.ts'
 import { encryptForAbdm } from '../_shared/abdm/crypto.ts'
 import {
@@ -102,6 +103,12 @@ Deno.serve(async (req) => {
       if (r.status >= 200 && r.status < 300) return json({ ok: true, ourUrl, path, abdm: r.body, tried })
     }
     return json({ ok: false, ourUrl, tried })
+  }
+  // Link a clinic's saved Facility ID to our client id. The id and name come from our database, never from the request.
+  if (body.action === 'link-facility') {
+    const { data: b } = await who.asService.from('businesses').select('name, hfr_id, abdm_enabled').eq('id', String(body.businessId ?? '')).maybeSingle()
+    if (!b?.abdm_enabled || !b.hfr_id) return json({ error: 'That clinic has no Facility ID saved, or ABDM is off for it.' }, 400)
+    try { return json({ facilityId: b.hfr_id, ...(await linkFacility(b.hfr_id, b.name)) }) } catch (e) { return json({ error: (e as Error).message }, 502) }
   }
   return json({ error: 'unknown action' }, 400)
 })

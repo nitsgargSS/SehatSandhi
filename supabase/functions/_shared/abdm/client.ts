@@ -109,6 +109,24 @@ export async function gatewayRequest(method: string, path: string, body?: unknow
   return first.status === 401 ? await go(true) : first
 }
 
+/**
+ * Links a facility (HFR id) to OUR client id, so ABDM can route a patient's share to this bridge.
+ * The path and body are NOT from official documentation (23 Dec 2026), so the caller returns ABDM's
+ * answer as it came. Sandbox only. A refusal can arrive as HTTP 200 with an error inside.
+ */
+export async function linkFacility(facilityId: string, facilityName: string) {
+  const c = config()
+  if (c.cmId !== 'sbx') throw new Error('Linking a facility is built for the sandbox only.')
+  const url = env('ABDM_FACILITY_LINK_URL') || 'https://apihspsbx.abdm.gov.in/v4/int/v1/bridges/MutipleHRPAddUpdateServices'
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { ...baseHeaders(), 'X-CM-ID': c.cmId, Authorization: `Bearer ${await token()}` },
+    body: JSON.stringify({ facilityId, facilityName, HRP: [{ bridgeId: c.clientId, hipName: facilityName, type: 'HIP', active: true }] }),
+  })
+  const text = (await res.text()).split(c.clientId).join('<client id>').slice(0, 1500)
+  return { status: res.status, answer: text }
+}
+
 let jwksCache: { keys: unknown[]; at: number; source: string } | null = null
 /**
  * ABDM's public signing keys, cached for an hour. CARE's ABDM plugin (ABDM's own reference
