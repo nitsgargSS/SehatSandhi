@@ -22,7 +22,9 @@ export default function AbhaCardView({ businessId, txnId }: { businessId: string
   const download = async () => {
     setBusy('download'); setErr('')
     try {
-      const r = await abhaCard(businessId, txnId, true)
+      // ABDM's download address can fail while the view one works (sandbox, 23 Dec 2026):
+      // the card is the same, so save that one instead.
+      const r = await abhaCard(businessId, txnId, true).catch(() => abhaCard(businessId, txnId, false))
       const ext = r.contentType.includes('pdf') ? 'pdf' : r.contentType.includes('png') ? 'png' : r.contentType.includes('jpeg') ? 'jpg' : 'bin'
       const url = URL.createObjectURL(toBlob(r.data, r.contentType))
       const a = document.createElement('a'); a.href = url; a.download = `abha-card.${ext}`; a.click(); URL.revokeObjectURL(url)

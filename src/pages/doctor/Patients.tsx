@@ -647,8 +647,23 @@ function RegisterPatient({ businessId, initial, onCancel, onDone, practitionerId
   }
 
   const phoneErr = form.phone.trim() ? phoneProblem(form.phone, true, true) : null
-  const ready = form.fullName.trim().length > 1 && !phoneProblem(form.phone, true, true) && !choosing
-    && (!toOpd || feeValid(fee, opdDoctor)) && (!toOpd || doctors.length <= 1 || !!underDoctor)
+  // Why the button is off, said in words: a greyed button on its own looks broken, and the
+  // empty box is often scrolled out of sight. Every rule the button has is listed here.
+  const phoneBad = phoneProblem(form.phone, true, true)
+  const missing = [
+    form.fullName.trim().length > 1 ? null : "enter the patient's full name (top of this form)",
+    !phoneBad ? null : form.phone.trim() ? 'correct the phone number' : 'enter the phone number',
+    !choosing ? null : 'pick who on this number has come, or choose a new person',
+    !toOpd || doctors.length <= 1 || underDoctor ? null : 'choose the doctor they came to see',
+    !toOpd || feeValid(fee, opdDoctor) ? null : 'complete the discount or free visit (amount and reason)',
+  ].filter((m): m is string => !!m)
+  const ready = missing.length === 0
+  // Not on a form nobody has touched yet.
+  const started = !!(form.phone.trim() || form.fullName.trim() || picked || newOnNumber)
+  const noName = started && !picked && form.fullName.trim().length <= 1
+  const noPhone = started && !form.phone.trim()
+  const noDoctor = started && toOpd && doctors.length > 1 && !underDoctor
+  const fieldError = (text: string) => <div style={{ fontSize: 12, color: '#b3261e', marginTop: 3 }}>{text}</div>
 
   if (done) {
     return (
@@ -674,13 +689,14 @@ function RegisterPatient({ businessId, initial, onCancel, onDone, practitionerId
       <div style={{ display: 'grid', gap: 10 }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 220px' }}><div style={label}>Full name</div>
-            <input style={{ ...input, ...(picked ? { background: '#f4f4f1' } : {}) }} value={form.fullName} autoFocus
+            <input style={{ ...input, ...(picked ? { background: '#f4f4f1' } : {}), ...(noName ? { borderColor: '#d64545' } : {}) }} value={form.fullName} autoFocus
               readOnly={!!picked}
-              onChange={e => setForm({ ...form, fullName: e.target.value })} /></div>
+              onChange={e => setForm({ ...form, fullName: e.target.value })} />
+            {noName && fieldError("Enter the patient's full name")}</div>
           <div style={{ flex: '1 1 150px' }}><div style={label}>Mobile number</div>
-            <input style={{ ...input, ...(phoneErr ? { borderColor: '#d64545' } : {}) }} inputMode="tel" placeholder="10 digits, or +44… for a foreign number"
+            <input style={{ ...input, ...(phoneErr || noPhone ? { borderColor: '#d64545' } : {}) }} inputMode="tel" placeholder="10 digits, or +44… for a foreign number"
               value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value.replace(/[^\d+ ]/g, '') })} />
-            {phoneErr && <div style={{ fontSize: 12, color: '#b3261e', marginTop: 3 }}>{phoneErr}</div>}</div>
+            {phoneErr ? fieldError(phoneErr) : noPhone && fieldError('Enter the mobile number')}</div>
         </div>
         {!picked && (
           <div><div style={label}>Also known as <span style={{ fontWeight: 400 }}>(maiden name or another name — optional)</span></div>
@@ -689,7 +705,8 @@ function RegisterPatient({ businessId, initial, onCancel, onDone, practitionerId
         )}
 
         {choosing && (
-          <div style={{ fontSize: 13, background: '#fff8eb', border: '1px solid #f0dcb0', borderRadius: 9, padding: '10px 12px' }}>
+          <div style={{ fontSize: 13, background: '#fff8eb', border: '2px solid #d64545', borderRadius: 9, padding: '10px 12px' }}>
+            {fieldError('Choose who has come, or add a new person')}
             <b>Registered on this number — who has come?</b>
             {onNumber.map(r => (
               <button key={r.patient_member_id} onClick={() => pick(r)}
@@ -769,7 +786,8 @@ function RegisterPatient({ businessId, initial, onCancel, onDone, practitionerId
               onChange={e => setForm({ ...form, pinCode: e.target.value.replace(/\D/g, '') })} /></div>
           {doctors.length > 1 && (
             <div style={{ flex: '1 1 200px' }}><div style={label}>Came to see</div>
-              <DoctorSelect doctors={doctors} value={underDoctor} onChange={v => { setUnderDoctor(v); setFee(emptyFee) }} allLabel="Choose the doctor" style={input} /></div>
+              <DoctorSelect doctors={doctors} value={underDoctor} onChange={v => { setUnderDoctor(v); setFee(emptyFee) }} allLabel="Choose the doctor" style={{ ...input, ...(noDoctor ? { borderColor: '#d64545' } : {}) }} />
+              {noDoctor && fieldError('Choose the doctor they came to see')}</div>
           )}
         </div>
 
@@ -787,6 +805,12 @@ function RegisterPatient({ businessId, initial, onCancel, onDone, practitionerId
           replaced at the counter.
         </div>
         </>)}
+
+        {!ready && started && (
+          <div role="alert" style={{ fontSize: 13, fontWeight: 700, color: '#b3261e' }}>
+            To continue: {missing.join('; ')}.
+          </div>
+        )}
 
         <div style={{ display: 'flex', gap: 8 }}>
           <button style={btn(true)} disabled={!ready || busy} onClick={save}>

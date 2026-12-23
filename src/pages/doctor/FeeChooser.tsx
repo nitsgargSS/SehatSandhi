@@ -100,6 +100,10 @@ export default function FeeChooser({ doctor, value, onChange, input }: {
   if (fee <= 0) {
     return <div style={{ fontSize: 12.5, color: BIZ.mutedWarm }}>{doctor.full_name} has no OPD fee set — no charge will be added. Set it under Clinic → Your team.</div>
   }
+  // The same two rules as feeValid, shown on the box that breaks them.
+  const badPrice = value.mode === 'discount' && !(value.price !== '' && Number(value.price) >= 0 && Number(value.price) < fee)
+  const badReason = value.mode !== 'full' && value.reason.trim().length < 3
+  const red = { borderColor: '#d64545' }
   return (
     <div style={{ display: 'grid', gap: 7 }}>
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 13, alignItems: 'center' }}>
@@ -110,14 +114,19 @@ export default function FeeChooser({ doctor, value, onChange, input }: {
           </label>
         ))}
         {value.mode === 'discount' && (
-          <input style={{ ...input, width: 120 }} inputMode="decimal" placeholder={`₹ below ${fee}`} value={value.price}
+          <input style={{ ...input, width: 120, ...(badPrice ? red : {}) }} inputMode="decimal" placeholder={`₹ below ${fee}`} value={value.price}
             onChange={e => onChange({ ...value, price: e.target.value.replace(/[^0-9.]/g, '') })} />
         )}
       </div>
       {value.mode !== 'full' && (
-        <input style={input} maxLength={300} value={value.reason}
+        <input style={{ ...input, ...(badReason ? red : {}) }} maxLength={300} value={value.reason}
           placeholder="Why? e.g. Doctor's advice — follow-up within 7 days"
           onChange={e => onChange({ ...value, reason: e.target.value })} />
+      )}
+      {(badPrice || badReason) && (
+        <div style={{ fontSize: 12, color: '#b3261e' }}>
+          {[badPrice ? `Enter a price below ${moneyExact(fee)}` : '', badReason ? 'Say why (at least 3 letters)' : ''].filter(Boolean).join('. ')}
+        </div>
       )}
     </div>
   )

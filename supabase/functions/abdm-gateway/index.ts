@@ -68,7 +68,14 @@ Deno.serve(async (req) => {
   try { body = await req.json() } catch { return json({ error: 'invalid JSON' }, 400) }
 
   // ABHA creation: staff of a clinic with ABDM switched on.
-  if (typeof body.action === 'string' && (body.action.startsWith('abha-') || body.action.startsWith('share-'))) return await abhaAction(who, body)
+  if (typeof body.action === 'string' && (body.action.startsWith('abha-') || body.action.startsWith('share-'))) {
+    // Anything thrown (ABDM's server down, say) must still come back with our CORS headers and words
+    // a person can act on; uncaught, the browser only says "Failed to send a request".
+    try { return await abhaAction(who, body) } catch (e) {
+      console.error('abha action failed:', body.action, (e as Error).message)
+      return json({ error: `ABDM is not answering just now. Try again in a few minutes. (${(e as Error).message})` }, 502)
+    }
+  }
 
   const { data: isAdmin } = await who.asCaller.rpc('sehat_is_admin')
   if (!who.isServiceRole && isAdmin !== true) return json({ error: 'Admins only.' }, 403)
