@@ -41,7 +41,7 @@ import { parseShare, buildOnShare, verifyJwt, type Jwk } from '../_shared/abdm/s
 import { encryptForAbdm } from '../_shared/abdm/crypto.ts'
 import {
   CONSENT, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress,
-  loginRequestOtp, loginVerify, verifyScope, FIND_VERIFY_SCOPE, findAbhaByMobile, findAbhaSendOtp, getProfile, usesAadhaar, getCard, createMobileSendOtp, createMobileVerify, updateMobileSendOtp, updateMobileVerify, searchAddress, isAddressMode, verifyPath, type LoginMode, type Deps,, type AbhaProfile } from '../_shared/abdm/abha.ts'
+  loginRequestOtp, loginVerify, verifyScope, FIND_VERIFY_SCOPE, findAbhaByMobile, findAbhaSendOtp, getProfile, usesAadhaar, getCard, createMobileSendOtp, createMobileVerify, updateMobileSendOtp, updateMobileVerify, searchAddress, isAddressMode, verifyPath, type LoginMode, type Deps, type AbhaProfile } from '../_shared/abdm/abha.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
