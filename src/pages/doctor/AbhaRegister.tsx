@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { BIZ } from '../business/shared'
-import { abhaMatch, abhaSave, type AbhaMatch, type AbhaProfile } from '../../lib/abdmApi'
+import { abhaMatch, abhaSave, type AbhaDetailFields, type AbhaMatch, type AbhaProfile } from '../../lib/abdmApi'
 import { registerPatient } from '../../lib/patientsApi'
 import AbhaLink from './AbhaLink'
 import AbhaCardView from './AbhaCardView'
 import AbhaCompare from './AbhaCompare'
+import AbhaCreate from './AbhaCreate'
+import AbhaDetails, { AbhaPhoto, detailsFrom } from './AbhaDetails'
 
 // 0359: register a patient from their ABHA. ABDM confirms who they are (OTP); then:
 //   1. already registered here with this ABHA → open that record, never a second one;
@@ -27,23 +29,29 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
   const [match, setMatch] = useState<AbhaMatch | null>(null)
   const [mobile, setMobile] = useState('')
   const [newForm, setNewForm] = useState(false)
+  const [details, setDetails] = useState<AbhaDetailFields | null>(null)
+  const [mrn, setMrn] = useState('')
+  const [matchedMobile, setMatchedMobile] = useState('')
+  const [creating, setCreating] = useState<{ aadhaar?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [done, setDone] = useState<{ memberId: string; text: string } | null>(null)
 
   const verified = async (r: { txnId: string; profile: AbhaProfile; linkedTo: { memberId: string; name: string } | null }) => {
-    setGot(r); setErr('')
-    try { setMatch(await abhaMatch(businessId, r.txnId, '')) } catch (e) { setErr((e as Error).message) }
+    setGot(r); setErr(''); setCreating(null); setDetails(detailsFrom(r.profile))
+    const known = /^[6-9][0-9]{9}$/.test(r.profile.mobile) ? r.profile.mobile : ''
+    setMobile(known); setMatchedMobile(known)
+    try { setMatch(await abhaMatch(businessId, r.txnId, known)) } catch (e) { setErr((e as Error).message) }
   }
   const rematch = async () => {   // after the mobile is typed, candidates can be found by mobile too
     if (!got) return
     setBusy(true); setErr('')
-    try { setMatch(await abhaMatch(businessId, got.txnId, mobile)) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+    try { setMatch(await abhaMatch(businessId, got.txnId, mobile, mrn)); setMatchedMobile(mobile); setNewForm(false) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   const linkTo = async (memberId: string, name: string) => {
     if (!got) return
     setBusy(true); setErr('')
-    try { await abhaSave(businessId, got.txnId, memberId); setDone({ memberId, text: `ABHA linked to ${name} and verified by ABDM ✓` }) }
+    try { await abhaSave(businessId, got.txnId, memberId, details ?? undefined); setDone({ memberId, text: `ABHA linked to ${name} and verified by ABDM ✓` }) }
     catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   const registerNew = async () => {
@@ -51,13 +59,26 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
     setBusy(true); setErr('')
     try {
       const p = got.profile
+      // CRT_ABHA_116: match again with the mobile just typed, before any new record is made.
+      if (matchedMobile !== mobile) {
+        const again = await abhaMatch(businessId, got.txnId, mobile, mrn)
+        setMatch(again); setMatchedMobile(mobile)
+        if (again.exact || again.candidates.length) { setNewForm(false); return }
+      }
       const id = await registerPatient(businessId, { phone: mobile, fullName: p.name, relation: 'self', gender: gender(p.gender) || undefined, dateOfBirth: isoDob(p.dob) })
-      await abhaSave(businessId, got.txnId, id)
+      await abhaSave(businessId, got.txnId, id, details ?? undefined)
       setDone({ memberId: id, text: `${p.name} registered, with the ABHA linked and verified by ABDM ✓` })
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
 
-  if (!got) return <AbhaLink businessId={businessId} memberId="" patientName="" onDone={onCancel} onCancel={onCancel} onVerified={verified} />
+  if (!got && creating) return <AbhaCreate businessId={businessId} memberId="" patientName="" patientPhone={null} initialAadhaar={creating.aadhaar}
+    onDone={onCancel} onCancel={() => setCreating(null)} onVerified={verified} />
+  if (!got) return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      <AbhaLink businessId={businessId} memberId="" patientName="" onDone={onCancel} onCancel={onCancel} onVerified={verified} onCreate={aadhaar => setCreating({ aadhaar })} />
+      <div><button style={ghost} onClick={() => setCreating({})}>The patient has no ABHA: create one with Aadhaar</button></div>
+    </div>
+  )
 
   if (done) return (
     <div style={box}>
@@ -75,10 +96,17 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
     <>
       <div style={{ fontSize: 14, fontWeight: 800, color: BIZ.ink }}>ABHA confirmed by ABDM</div>
       <div style={{ padding: 12, borderRadius: 8, background: '#fff', border: `1px solid ${BIZ.border}`, display: 'grid', gap: 3, fontSize: 13.5 }}>
+        <AbhaPhoto photo={p.photo} />
         <div><b>ABHA number</b> <span style={{ fontSize: 18, fontWeight: 800 }}>{p.abhaNumber}</span></div>
         <div><b>Name</b> {p.name} · <b>Date of birth</b> {p.dob} · <b>Gender</b> {p.gender}</div>
       </div>
     </>
+  )
+  const mrnBox = (
+    <label style={{ fontSize: 12.5, color: BIZ.muted }}>Been here before? File number (MRD / UHID):
+      <input style={{ ...input, marginLeft: 8, width: 130 }} maxLength={30} value={mrn} onChange={e => setMrn(e.target.value)} aria-label="File number" />
+      <button style={{ ...ghost, marginLeft: 6, padding: '5px 10px' }} disabled={busy || !mrn.trim()} onClick={rematch}>Find</button>
+    </label>
   )
   const errBox = err && <div style={{ fontSize: 13, color: '#b3261e' }}>{err}</div>
 
@@ -109,6 +137,8 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
         <input style={{ ...input, display: 'block', marginTop: 4, width: 220 }} inputMode="numeric" maxLength={10} value={mobile} autoFocus
           onChange={e => setMobile(e.target.value.replace(/\D/g, ''))} aria-label="Mobile number" />
       </label>
+      {mrnBox}
+      {details && <AbhaDetails value={details} onChange={setDetails} />}
       {errBox}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button disabled={!/^[6-9][0-9]{9}$/.test(mobile) || busy} style={primary(!/^[6-9][0-9]{9}$/.test(mobile) || busy)} onClick={registerNew}>{busy ? 'Registering…' : 'Register patient and link ABHA'}</button>
@@ -128,12 +158,15 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
           <div key={c.member_id} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '8px 10px', background: '#fff', border: `1px solid ${BIZ.border}`, borderRadius: 8 }}>
             <div style={{ flex: '1 1 220px', fontSize: 13.5 }}>
               <b>{c.name}</b>{c.phone ? ` · ${c.phone}` : ''}{c.age_years != null ? ` · ${c.age_years}y` : ''}{c.gender ? ` · ${c.gender}` : ''}
-              <div style={{ fontSize: 12, color: BIZ.muted }}>{[c.same_mobile ? 'same mobile' : null, c.same_dob ? 'same date of birth' : null].filter(Boolean).join(' · ')}</div>
+              <div style={{ fontSize: 12, color: BIZ.muted }}>{[c.same_mrn ? 'same file number' : null, c.same_mobile ? 'same mobile' : null, c.same_dob ? 'same date of birth' : null, c.same_age ? 'similar age' : null].filter(Boolean).join(' · ')}</div>
             </div>
             <button style={primary(busy)} disabled={busy} onClick={() => linkTo(c.member_id, c.name)}>Link to this patient</button>
           </div>
         ))}
       </div>
+      {details && <AbhaDetails value={details} onChange={setDetails} />}
+      <div style={{ fontSize: 12.5, color: BIZ.muted }}>Linking sets the record's name, date of birth and gender to the ABHA's.</div>
+      {mrnBox}
       <label style={{ fontSize: 12.5, color: BIZ.muted }}>Know their mobile? Type it to match by mobile too:
         <input style={{ ...input, marginLeft: 8, width: 150 }} inputMode="numeric" maxLength={10} value={mobile} onChange={e => setMobile(e.target.value.replace(/\D/g, ''))} aria-label="Mobile number" />
         <button style={{ ...ghost, marginLeft: 6, padding: '5px 10px' }} disabled={busy || mobile.length !== 10} onClick={rematch}>Match again</button>

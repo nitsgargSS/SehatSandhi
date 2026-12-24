@@ -4,7 +4,8 @@ import { ABHA_CONSENT } from '../../lib/abhaConsent'
 import AbhaCardView from './AbhaCardView'
 import AbhaCommMobile from './AbhaCommMobile'
 import AbhaConsentPanel from './AbhaConsentPanel'
-import { abhaSendOtp, abhaEnrol, abhaSuggest, abhaClaim, abhaSave, type AbhaProfile } from '../../lib/abdmApi'
+import AbhaDetails, { AbhaPhoto, detailsFrom } from './AbhaDetails'
+import { abhaSendOtp, abhaEnrol, abhaSuggest, abhaClaim, abhaSave, type AbhaDetailFields, type AbhaProfile } from '../../lib/abdmApi'
 
 // 0358: create an ABHA for a patient with their Aadhaar OTP (ABDM M1), step by step:
 //   terms → Aadhaar number → OTP (+ mobile) → profile → ABHA address → linked and verified.
@@ -20,10 +21,12 @@ const MAX_RESENDS = 2, RESEND_WAIT = 60
 
 type Step = 'terms' | 'aadhaar' | 'otp' | 'profile' | 'address' | 'done'
 
-export default function AbhaCreate({ businessId, memberId, patientName, patientPhone, onDone, onCancel, initialAadhaar }: {
+export default function AbhaCreate({ businessId, memberId, patientName, patientPhone, onDone, onCancel, initialAadhaar, onVerified }: {
   businessId: string; memberId: string; patientName: string; patientPhone?: string | null; onDone: () => void; onCancel: () => void
   /** Carried over from an Aadhaar login that found no ABHA: never asked for twice (NHA VRFY_ABHA_403). */
   initialAadhaar?: string
+  /** Registration desk: there is no patient yet. The created ABHA goes back to be matched or registered. */
+  onVerified?: (r: { txnId: string; profile: AbhaProfile; linkedTo: null }) => void
 }) {
   const [step, setStep] = useState<Step>('terms')
   const [agreed, setAgreed] = useState(false)
@@ -38,6 +41,7 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
   const [wait, setWait] = useState(0)
   const [profile, setProfile] = useState<AbhaProfile | null>(null)
   const [isNew, setIsNew] = useState(true)
+  const [details, setDetails] = useState<AbhaDetailFields | null>(null)
   const [suggestions, setSuggestions] = useState<string[]>([])
   const [address, setAddress] = useState('')
   const [claimed, setClaimed] = useState<string | null>(null)
@@ -69,7 +73,7 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
     setBusy(true); setErr('')
     try {
       const r = await abhaEnrol(businessId, txnId, otp, mobile, memberId)
-      setTxnId(r.txnId); setProfile(r.profile); setIsNew(r.isNew)
+      setTxnId(r.txnId); setProfile(r.profile); setDetails(detailsFrom(r.profile)); setIsNew(r.isNew)
       setAadhaar(''); setOtp('')                         // the Aadhaar number is no longer needed anywhere
       setStep('profile')
     } catch (e) { fail(e) } finally { setBusy(false) }
@@ -84,19 +88,22 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
   const [mobileReady, setMobileReady] = useState(true)
   const claim = async (name: string) => {
     setBusy(true); setErr(''); setTaken(false)
-    try { const r = await abhaClaim(businessId, txnId, name, memberId); setClaimed(r.address); await link() }
+    try { const r = await abhaClaim(businessId, txnId, name, memberId); setClaimed(r.address); await link(r.address) }
     catch (e) {
       // NHA CRT_ABHA_112: an address already in use is a choice, not a dead end.
       if (/exist|already|taken|in use/i.test((e as Error).message)) { setTaken(true); setBusy(false) } else { fail(e); setBusy(false) }
     }
   }
-  const link = async () => {
+  const link = async (claimedNow?: string) => {
+    if (!memberId && onVerified && profile) {
+      onVerified({ txnId, profile: claimedNow ? { ...profile, addresses: [claimedNow, ...profile.addresses] } : profile, linkedTo: null }); return
+    }
     setBusy(true); setErr('')
-    try { const r = await abhaSave(businessId, txnId, memberId); setSaved({ number: r.abha_number, address: r.abha_address }); setStep('done') }
+    try { const r = await abhaSave(businessId, txnId, memberId, details ?? undefined); setSaved({ number: r.abha_number, address: r.abha_address }); setStep('done') }
     catch (e) { fail(e) } finally { setBusy(false) }
   }
 
-  const title = <div style={{ fontSize: 14, fontWeight: 800, color: BIZ.ink }}>Create ABHA with Aadhaar OTP — {patientName}</div>
+  const title = <div style={{ fontSize: 14, fontWeight: 800, color: BIZ.ink }}>Create ABHA with Aadhaar OTP{patientName ? ` — ${patientName}` : ''}</div>
   const errBox = err && <div style={{ fontSize: 13, color: '#b3261e' }}>{err}</div>
 
   if (step === 'terms') return (
@@ -163,15 +170,17 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
         {isNew ? 'A new ABHA has been created.' : 'This Aadhaar already has an ABHA. It will be linked to this patient.'}
       </div>
       <div style={{ padding: 12, borderRadius: 8, background: '#fff', border: `1px solid ${BIZ.border}`, display: 'grid', gap: 3, fontSize: 13.5 }}>
+        <AbhaPhoto photo={profile.photo} />
         <div><b>ABHA number</b> <span style={{ fontSize: 18, fontWeight: 800, letterSpacing: .5 }}>{profile.abhaNumber}</span></div>
         <div><b>Name</b> {profile.name}</div>
         <div><b>Date of birth</b> {profile.dob} · <b>Gender</b> {profile.gender}</div>
         {profile.addresses.length > 0 && <div><b>ABHA address</b> {profile.addresses.join(', ')}</div>}
       </div>
+      {memberId && details && <AbhaDetails value={details} onChange={setDetails} />}
       <AbhaCommMobile businessId={businessId} txnId={txnId} memberId={memberId} typedMobile={mobile} profileMobile={profile.mobile} onReady={setMobileReady} />
       {errBox}
       <div style={{ display: 'flex', gap: 8 }}>
-        <button disabled={busy || !mobileReady} style={primary(busy || !mobileReady)} onClick={toAddress}>{busy ? 'Working…' : !isNew && profile.addresses.length ? 'Link to patient' : 'Choose ABHA address'}</button>
+        <button disabled={busy || !mobileReady} style={primary(busy || !mobileReady)} onClick={toAddress}>{busy ? 'Working…' : !isNew && profile.addresses.length ? (memberId ? 'Link to patient' : 'Continue') : 'Choose ABHA address'}</button>
         <button style={ghost} onClick={onCancel}>Cancel</button>
       </div>
     </div>

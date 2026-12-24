@@ -62,9 +62,10 @@ export interface AbhaProfile {
   abhaNumber: string; name: string; firstName: string; middleName: string; lastName: string
   gender: string; dob: string; mobile: string; stateName: string; districtName: string; addresses: string[]
   kycVerified?: boolean
+  photo: string; address: string; pinCode: string; email: string; city: string
 }
 
-/** ABDM's profile reduced to what the screen and the patient record need: no photo, no token. */
+/** ABDM's profile reduced to what the screen and the patient record need: no token. */
 export function summarise(p: Record<string, unknown>): AbhaProfile {
   const s = (k: string) => (typeof p[k] === 'string' ? (p[k] as string) : '')
   const first = s('firstName'), mid = s('middleName'), last = s('lastName')
@@ -79,6 +80,11 @@ export function summarise(p: Record<string, unknown>): AbhaProfile {
     gender: s('gender'), dob, mobile: s('mobile'),
     stateName: s('stateName'), districtName: s('districtName'),
     addresses: addrs,
+    photo: s('profilePhoto') || s('photo'),
+    address: s('address'),
+    pinCode: s('pincode') || s('pinCode'),
+    email: s('email') || s('emailId'),
+    city: s('townName') || s('villageName') || s('subDistrictName'),
     ...(typeof p.kycVerified === 'boolean' ? { kycVerified: p.kycVerified } : {}),
   }
 }

@@ -4,8 +4,9 @@ import { ABHA_CONSENT } from '../../lib/abhaConsent'
 import AbhaCardView from './AbhaCardView'
 import AbhaConsentPanel from './AbhaConsentPanel'
 import AbhaCompare from './AbhaCompare'
+import AbhaDetails, { AbhaPhoto, detailsFrom } from './AbhaDetails'
 import AbhaMobileUpdate from './AbhaMobileUpdate'
-import { formatAbhaNumber, abhaAddrSearch, abhaLoginOtp, abhaLoginVerify, abhaFind, abhaFindOtp, abhaFindVerify, abhaSave, type AbhaProfile, type FoundAbha, type VerifyMode } from '../../lib/abdmApi'
+import { formatAbhaNumber, abhaAddrSearch, abhaLoginOtp, abhaLoginVerify, abhaFind, abhaFindOtp, abhaFindVerify, abhaSave, type AbhaDetailFields, type AbhaProfile, type FoundAbha, type VerifyMode } from '../../lib/abdmApi'
 
 // 0358: link a patient's EXISTING ABHA by proving it with an OTP (ABDM M1 verification):
 //   • by ABHA number — OTP to the ABHA-linked mobile, or to the Aadhaar-linked mobile
@@ -53,6 +54,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
   const [resends, setResends] = useState(0)
   const [wait, setWait] = useState(0)
   const [profile, setProfile] = useState<AbhaProfile | null>(null)
+  const [details, setDetails] = useState<AbhaDetailFields | null>(null)
   const [linkedTo, setLinkedTo] = useState<{ memberId: string; name: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -102,14 +104,14 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
     setBusy(true); setErr('')
     try {
       const r = way === 'find' ? await abhaFindVerify(businessId, txnId, otp, memberId) : await abhaLoginVerify(businessId, modeNow(), txnId, otp, memberId)
-      setTxnId(r.txnId); setProfile(r.profile); setLinkedTo(r.linkedTo); setValue(''); setOtp('')
+      setTxnId(r.txnId); setProfile(r.profile); setDetails(detailsFrom(r.profile)); setLinkedTo(r.linkedTo); setValue(''); setOtp('')
       if (onVerified) { onVerified({ txnId: r.txnId, profile: r.profile, linkedTo: r.linkedTo }); return }
       setStep('profile')
     } catch (e) { bad(e) } finally { setBusy(false) }
   }
   const link = async () => {
     setBusy(true); setErr('')
-    try { const r = await abhaSave(businessId, txnId, memberId); setSaved({ number: r.abha_number, address: r.abha_address }); setStep('done') }
+    try { const r = await abhaSave(businessId, txnId, memberId, details ?? undefined); setSaved({ number: r.abha_number, address: r.abha_address }); setStep('done') }
     catch (e) { bad(e) } finally { setBusy(false) }
   }
   const title = <div style={{ fontSize: 14, fontWeight: 800, color: BIZ.ink }}>{patientName ? `Verify the ABHA of ${patientName} with an OTP` : 'Verify the patient\'s ABHA with an OTP'}</div>
@@ -244,15 +246,16 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
     <div style={box}>
       {title}
       <div style={{ padding: 12, borderRadius: 8, background: '#fff', border: `1px solid ${BIZ.border}`, display: 'grid', gap: 3, fontSize: 13.5 }}>
+        <AbhaPhoto photo={profile.photo} />
         <div><b>ABHA number</b> <span style={{ fontSize: 18, fontWeight: 800 }}>{profile.abhaNumber}</span></div>
         <div><b>Name</b> {profile.name}</div>
         <div><b>Date of birth</b> {profile.dob} · <b>Gender</b> {profile.gender}</div>
         {profile.addresses.length > 0 && <div><b>ABHA address</b> {profile.addresses.join(', ')}</div>}
-        {(profile.districtName || profile.stateName) && <div><b>Place</b> {[profile.districtName, profile.stateName].filter(Boolean).join(', ')}</div>}
       </div>
       {linkedTo
         ? <AbhaCompare memberId={linkedTo.memberId} profile={profile} />
-        : <div style={{ fontSize: 13, color: BIZ.muted }}>The name, date of birth and gender above come from ABDM and cannot be edited here.</div>}
+        : <div style={{ fontSize: 13, color: BIZ.muted }}>Linking sets {patientName}'s name, date of birth and gender to the ones above, from ABDM. They cannot be edited afterwards. Check this is the same person.</div>}
+      {!linkedTo && details && <AbhaDetails value={details} onChange={setDetails} />}
       {errBox}
       {!linkedTo && profile && <AbhaMobileUpdate businessId={businessId} txnId={txnId} memberId={memberId} abhaMobile={profile.mobile} />}
       <div style={{ display: 'flex', gap: 8 }}>

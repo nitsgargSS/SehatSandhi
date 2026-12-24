@@ -41,8 +41,7 @@ import { parseShare, buildOnShare, verifyJwt, type Jwk } from '../_shared/abdm/s
 import { encryptForAbdm } from '../_shared/abdm/crypto.ts'
 import {
   CONSENT, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress,
-  loginRequestOtp, loginVerify, verifyScope, FIND_VERIFY_SCOPE, findAbhaByMobile, findAbhaSendOtp, getProfile, usesAadhaar, getCard, createMobileSendOtp, createMobileVerify, updateMobileSendOtp, updateMobileVerify, searchAddress, isAddressMode, verifyPath, type LoginMode, type Deps,
-} from '../_shared/abdm/abha.ts'
+  loginRequestOtp, loginVerify, verifyScope, FIND_VERIFY_SCOPE, findAbhaByMobile, findAbhaSendOtp, getProfile, usesAadhaar, getCard, createMobileSendOtp, createMobileVerify, updateMobileSendOtp, updateMobileVerify, searchAddress, isAddressMode, verifyPath, type LoginMode, type Deps,, type AbhaProfile } from '../_shared/abdm/abha.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -251,7 +250,7 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
       const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(pr.dob ?? '')
       const dob = m ? `${m[3]}-${m[2]}-${m[1]}` : null
       const { data, error } = await who.asCaller.rpc('sehat_abdm_match_patient', {
-        p_business: businessId, p_abha: pr.abhaNumber ?? f.abha_number, p_name: pr.name ?? '', p_gender: pr.gender ?? null, p_dob: dob, p_mobile: str('mobile') || null,
+        p_business: businessId, p_abha: pr.abhaNumber ?? f.abha_number, p_name: pr.name ?? '', p_gender: pr.gender ?? null, p_dob: dob, p_mobile: str('mobile') || null, p_mrn: str('mrn') || null,
       })
       if (error) return json({ error: error.message }, 409)
       return json({ ok: true, ...(data as Record<string, unknown>) })
@@ -306,6 +305,16 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
       if (!memberId) return json({ error: 'memberId required' }, 400)
       const { data, error } = await db.rpc('sehat_abdm_save_abha', { p_business: businessId, p_member: memberId, p_number: f.abha_number, p_address: f.abha_address ?? (Array.isArray(f.profile?.addresses) ? f.profile.addresses[0] ?? null : null), p_by: uid })
       if (error) return json({ error: error.message }, 409)
+      // Name, date of birth, gender and photo are ABDM's, from the flow. The browser supplies only the editable fields.
+      const pf = (f.profile ?? {}) as Partial<AbhaProfile>
+      const born = /^(\d{2})-(\d{2})-(\d{4})$/.exec(pf.dob ?? '')
+      const sent = body.details && typeof body.details === 'object' ? body.details as Record<string, unknown> : null
+      const { error: perr } = await db.rpc('sehat_abdm_save_profile', {
+        p_business: businessId, p_member: memberId, p_name: pf.name ?? null, p_gender: pf.gender ?? null,
+        p_dob: born ? `${born[3]}-${born[2]}-${born[1]}` : null, p_photo: pf.photo || null,
+        p_details: sent ?? { address: pf.address, pinCode: pf.pinCode, email: pf.email, mobile: pf.mobile, state: pf.stateName, district: pf.districtName, city: pf.city }, p_by: uid,
+      })
+      if (perr) return json({ error: `The ABHA is linked, but its details were not saved: ${perr.message}` }, 409)
       await log('linked', { patient_member_id: memberId })
       // The flow (and the user's ABDM token in it) stays until it expires, 30 minutes after it began, so the card can still be shown.
       return json({ ok: true, ...(data as Record<string, unknown>) })
@@ -342,6 +351,8 @@ async function patientShare(req: Request): Promise<Response> {
       : buildOnShare(requestId, null, null, { code: 'ABDM-9999', message: error ? 'Could not register the share' : 'This facility is not set up for Scan & Share' })
     const r = await gatewayCall('/api/hiecm/patient-share/v3/on-share', reply).catch(() => ({ status: 0, body: {} }))
     if (data) await db.from('abdm_shares').update({ reply_status: String(r.status) }).eq('request_id', requestId)
+    // The shared address, kept with the scan; a trigger copies it to the patient's record (0381).
+    if (data && s.details) await db.from('abdm_shares').update({ details: s.details }).eq('request_id', requestId)
     // Timing only, nothing that identifies the patient. ABDM expects the profile-on-share answer within 10 seconds of the callback.
     console.log(`abdm share: saved in ${tRpc} ms, on-share answered in ${Date.now() - t0} ms (HTTP ${r.status})`)
   })()

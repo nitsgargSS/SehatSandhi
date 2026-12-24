@@ -3,6 +3,7 @@
 // caller passes in, so it is all testable offline.
 
 export interface Share {
+  details: { address: string; district: string; state: string; pinCode: string } | null
   hipId: string; counter: string; abhaAddress: string; abhaNumber: string | null
   name: string; gender: string; year: string; month: string; day: string; phone: string
 }
@@ -10,6 +11,13 @@ export interface Share {
 const str = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '')
 
 /** Reads the PROFILE_SHARE body. Returns null when what must be there is not. */
+/** The address in a shared profile: ABDM sends an object; a plain line is taken too. */
+export function shareAddress(a: unknown): { address: string; district: string; state: string; pinCode: string } | null {
+  const o = (a && typeof a === 'object' ? a : { line: a }) as Record<string, unknown>
+  const out = { address: str(o.line), district: str(o.district), state: str(o.state), pinCode: str(o.pincode) || str(o.pinCode) }
+  return Object.values(out).some(Boolean) ? out : null
+}
+
 export function parseShare(b: Record<string, unknown>): Share | null {
   const meta = (b?.metaData ?? {}) as Record<string, unknown>
   const p = (((b?.profile ?? {}) as Record<string, unknown>).patient ?? {}) as Record<string, unknown>
@@ -21,6 +29,7 @@ export function parseShare(b: Record<string, unknown>): Share | null {
   return {
     hipId, counter, abhaAddress, abhaNumber: digits.length === 14 ? digits : null,
     name: str(p.name), gender: str(p.gender).toUpperCase().slice(0, 1),
+    details: shareAddress(p.address),
     year: str(p.yearOfBirth), month: str(p.monthOfBirth), day: str(p.dayOfBirth), phone: str(p.phoneNumber),
   }
 }

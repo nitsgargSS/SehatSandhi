@@ -2962,6 +2962,43 @@ if (!skip()) {
     expectEq('staff cannot call the receive function themselves', denied, true)
   })
 }
+// 0381 — verified identity is locked, ABHA details are kept, matching by file number and age.
+sec('abdm abha')
+if (!skip()) {
+  await inRollback(async () => {
+    const asOwner = async () => {
+      await db.query(`set local role authenticated`)
+      await db.query(`select set_config('request.jwt.claims',$1,true)`, [JSON.stringify({ sub: uid.owner, role: 'authenticated', email: emails.owner })])
+    }
+    const back = async () => { await db.query(`select set_config('request.jwt.claims','',true)`); await db.query('reset role') }
+    const tryit = async (sql, params) => { await db.query('savepoint a'); try { await db.query(sql, params); await db.query('release savepoint a'); return null } catch (e) { await db.query('rollback to savepoint a'); return e.message } }
+    await db.query(`update businesses set abdm_enabled = true, hfr_id = 'IN2710009998' where id = $1`, [BIZ.id])
+    await asOwner()
+    const id = (await db.query(`select sehat_register_patient(p_business := $1, p_phone := '9000044411', p_full_name := 'Lockold Name', p_age_years := 40, p_mrn := 'TEST-ABHA-1') id`, [BIZ.id])).rows[0].id
+    let r = (await db.query(`select sehat_abdm_match_patient($1,'91-0000-1111-2222','Somebody Else','M','1986-05-05','', 'test-abha-1') r`, [BIZ.id])).rows[0].r
+    expectTrue('a file number finds the patient whatever the name', r.candidates.some(c => c.member_id === id && c.same_mrn === true), JSON.stringify(r).slice(0, 160))
+    r = (await db.query(`select sehat_abdm_match_patient($1,'91-0000-1111-2222','Lockold Name','M', (current_date - interval '40 years')::date, '') r`, [BIZ.id])).rows[0].r
+    expectTrue('same name and similar age (no date of birth on record) is a candidate', r.candidates.some(c => c.member_id === id && c.same_age === true), JSON.stringify(r).slice(0, 160))
+    expectTrue('an owner cannot call the profile save themselves', (await tryit(`select sehat_abdm_save_profile($1,$2,'X Y','M',null,null,'{}'::jsonb,null)`, [BIZ.id, id])) !== null, 'allowed')
+    await back()
+    await db.query(`select sehat_abdm_save_abha($1,$2,'91-0000-1111-2222',null,null)`, [BIZ.id, id])
+    await db.query(`select sehat_abdm_save_profile($1,$2,'Locknew Name','M','1986-05-05','UEhPVE8=','{"address":"1 Test Road","state":"HARYANA"}'::jsonb,null)`, [BIZ.id, id])
+    const m = (await db.query(`select full_name, gender, date_of_birth::text d, also_known_as aka from patient_members where id = $1`, [id])).rows[0]
+    expectEq('the record takes ABDM\'s name, gender and date of birth, keeping the old name', [m.full_name, m.gender, m.d, m.aka], ['Locknew Name', 'male', '1986-05-05', 'Lockold Name'])
+    await asOwner()
+    const p = (await db.query(`select sehat_abdm_patient_profile($1,$2) r`, [BIZ.id, id])).rows[0].r
+    expectTrue('photo and address are kept and readable by the clinic', p.photo === 'UEhPVE8=' && p.address === '1 Test Road' && p.state === 'HARYANA', JSON.stringify(p))
+    for (const [label, sql] of [['name', `p_full_name := 'Changed Name'`], ['gender', `p_gender := 'female'`], ['date of birth', `p_date_of_birth := '1990-01-01'`], ['age', `p_age_years := 20`]]) {
+      expectTrue(`a verified ${label} cannot be edited`, /confirmed by ABDM/.test(await tryit(`select sehat_update_patient_details($1,$2,${sql})`, [BIZ.id, id]) ?? ''), 'allowed')
+    }
+    expectTrue('the profile table itself is closed to staff', (await tryit(`select * from abdm_patient_profiles`, [])) !== null, 'readable')
+    await back()
+    const s = (await db.query(`select sehat_abdm_receive_share('IN2710009998','OPD1','d1','details.one@sbx',null,'Details Person','F','1992','3','2','9000044412') r`)).rows[0].r
+    await db.query(`update abdm_shares set details = '{"address":"2 Share Lane","district":"YAMUNANAGAR","state":"HARYANA","pinCode":"135001"}' where id = $1`, [s.share_id])
+    const kept = (await db.query(`select p.address, p.pin_code from abdm_patient_profiles p join abdm_shares a on a.patient_member_id = p.patient_member_id and a.business_id = p.business_id where a.id = $1`, [s.share_id])).rows[0]
+    expectEq('the address shared by Scan & Share is kept on the new patient', [kept?.address, kept?.pin_code], ['2 Share Lane', '135001'])
+  })
+}
 // 0362 — security audit regression checks (the attacks, each must now fail).
 sec('security audit')
 if (!skip()) {

@@ -1,6 +1,6 @@
 // Scan & Share: parsing, reply shape and the callback's signature check, all offline.
 //   node scripts/abdm-share-test.mjs
-import { parseShare, buildOnShare, verifyJwt } from '../supabase/functions/_shared/abdm/share.ts'
+import { parseShare, buildOnShare, verifyJwt, shareAddress } from '../supabase/functions/_shared/abdm/share.ts'
 import { webcrypto as crypto } from 'node:crypto'
 let bad = 0
 const ok = (n, c) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${n}`); if (!c) bad++ }
@@ -37,4 +37,5 @@ ok('jwt: garbage fails', !(await verifyJwt('abc', [jwk], now)).ok && !(await ver
 ok('jwt: audience "account" accepted', (await verifyJwt(await sign({ exp: now / 1000 + 600, aud: 'account' }), [jwk], now, 'account')).ok)
 ok('jwt: a token for another audience is refused', !(await verifyJwt(await sign({ exp: now / 1000 + 600, aud: 'someone-else' }), [jwk], now, 'account')).ok)
 ok('jwt: audience may be a list', (await verifyJwt(await sign({ exp: now / 1000 + 600, aud: ['x', 'account'] }), [jwk], now, 'account')).ok)
+ok('share: the address is kept from an object or a plain line, and nothing from nothing', shareAddress({ line: '2 Lane', district: 'YNR', state: 'HR', pincode: '135001' }).pinCode === '135001' && shareAddress('2 Lane').address === '2 Lane' && shareAddress(undefined) === null)
 console.log(bad ? `\n${bad} FAILED` : '\nAll good.'); process.exit(bad ? 1 : 0)

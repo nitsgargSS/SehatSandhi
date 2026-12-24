@@ -49,7 +49,9 @@ async function gateway<T>(body: Record<string, unknown>): Promise<T> {
   return data as T
 }
 
+export interface AbhaDetailFields { address: string; pinCode: string; email: string; mobile: string; state: string; district: string; city: string }
 export interface AbhaProfile {
+  photo?: string; address?: string; pinCode?: string; email?: string; city?: string
   abhaNumber: string; name: string; firstName: string; middleName: string; lastName: string
   gender: string; dob: string; mobile: string; stateName: string; districtName: string; addresses: string[]
 }
@@ -61,8 +63,13 @@ export const abhaSuggest = (businessId: string, txnId: string) =>
   gateway<{ ok: true; addresses: string[] }>({ action: 'abha-suggest', businessId, txnId })
 export const abhaClaim = (businessId: string, txnId: string, abhaAddress: string, memberId: string) =>
   gateway<{ ok: true; abhaNumber: string; address: string }>({ action: 'abha-claim', businessId, txnId, abhaAddress, memberId })
-export const abhaSave = (businessId: string, txnId: string, memberId: string) =>
-  gateway<{ ok: true; abha_number: string; abha_address: string | null }>({ action: 'abha-save', businessId, txnId, memberId })
+export const abhaSave = (businessId: string, txnId: string, memberId: string, details?: AbhaDetailFields) =>
+  gateway<{ ok: true; abha_number: string; abha_address: string | null }>({ action: 'abha-save', businessId, txnId, memberId, details })
+/** What was kept from the ABHA for this patient at this clinic (0381). */
+export async function abhaPatientProfile(businessId: string, memberId: string): Promise<(Partial<AbhaDetailFields> & { photo?: string | null; pin_code?: string | null }) | null> {
+  const { data } = await supabase.rpc('sehat_abdm_patient_profile', { p_business: businessId, p_member: memberId })
+  return data ?? null
+}
 
 // ── Verifying an EXISTING ABHA (login by ABHA number / Aadhaar, or find by mobile) ──
 export type VerifyMode = 'abha-number-mobile' | 'abha-number-aadhaar' | 'aadhaar' | 'address-mobile' | 'address-aadhaar'
@@ -81,10 +88,10 @@ export const abhaFindVerify = (businessId: string, txnId: string, otp: string, m
 // ── Returning patient (CRT_ABHA_116) ──
 export interface AbhaMatch {
   exact: { member_id: string; name: string; verified: boolean } | null
-  candidates: { member_id: string; name: string; phone: string | null; age_years: number | null; gender: string | null; same_mobile: boolean; same_dob: boolean }[]
+  candidates: { member_id: string; name: string; phone: string | null; age_years: number | null; gender: string | null; same_mobile: boolean; same_dob: boolean; same_age?: boolean; same_mrn?: boolean }[]
 }
-export const abhaMatch = (businessId: string, txnId: string, mobile: string) =>
-  gateway<{ ok: true } & AbhaMatch>({ action: 'abha-match', businessId, txnId, mobile })
+export const abhaMatch = (businessId: string, txnId: string, mobile: string, mrn = '') =>
+  gateway<{ ok: true } & AbhaMatch>({ action: 'abha-match', businessId, txnId, mobile, mrn })
 
 // ── The ABHA card ──
 export const abhaCard = (businessId: string, txnId: string, download: boolean) =>

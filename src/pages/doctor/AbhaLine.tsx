@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { BIZ } from '../business/shared'
-import { abdmEnabled, setAbha, formatAbhaNumber } from '../../lib/abdmApi'
+import { abdmEnabled, setAbha, formatAbhaNumber, abhaPatientProfile } from '../../lib/abdmApi'
 import AbhaCreate from './AbhaCreate'
 import AbhaLink from './AbhaLink'
+import { AbhaPhoto } from './AbhaDetails'
 import type { PatientSummary } from '../../lib/patientsApi'
 
 // 0287: the patient's ABHA in their header, for a clinic with ABDM switched on.
@@ -24,6 +25,11 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
   const [newAadhaar, setNewAadhaar] = useState('')
   const [linking, setLinking] = useState(false)
   useEffect(() => { abdmEnabled(businessId).then(setOn).catch(() => setOn(false)) }, [businessId])
+  const [kept, setKept] = useState<Awaited<ReturnType<typeof abhaPatientProfile>>>(null)
+  useEffect(() => {
+    setKept(null)
+    if (on) abhaPatientProfile(businessId, memberId).then(setKept).catch(() => setKept(null))
+  }, [on, businessId, memberId, summary.abha_verified_at, creating, linking])
   if (!on) return null
 
   const has = !!(summary.abha_number || summary.abha_address)
@@ -62,6 +68,13 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
           <span>·</span>
           <button style={link} onClick={() => setEdit({ number: '', address: '' })}>Add an existing ABHA</button>
         </>
+      )}
+      {kept && (
+        <span style={{ flexBasis: '100%', display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+          <AbhaPhoto photo={kept.photo} />
+          <span>{[kept.address, kept.city, kept.district, kept.state, kept.pin_code].filter(Boolean).join(', ')}
+            {(kept.mobile || kept.email) && <span style={{ display: 'block' }}>{[kept.mobile, kept.email].filter(Boolean).join(' · ')}</span>}</span>
+        </span>
       )}
       {err && <span style={{ color: '#b3261e' }}>{err}</span>}
     </div>

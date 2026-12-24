@@ -32,7 +32,7 @@ d = mk(() => ({ status: 200, body: { txnId: 'T2', isNew: true, tokens: { token: 
 let e = await enrolByAadhaar(d, { txnId: 'T1', otp: OTP, mobile: '9876543210' })
 ok('enrol: profile summarised', e.ok && e.profile.name === 'Test Patient' && e.profile.abhaNumber === '91-1234-5678-9015' && e.isNew === true)
 ok('enrol: the user token is returned for the gateway only', e.xToken === 'USERTOKEN')
-ok('enrol: no photo and no token inside the profile', !JSON.stringify(e.profile).includes('PHOTO') && !JSON.stringify(e.profile).includes('USERTOKEN'))
+ok('enrol: photo kept for the screen (VRFY), no token inside the profile', e.profile.photo === 'BASE64PHOTO' && !JSON.stringify(e.profile).includes('USERTOKEN'))
 const enrolReq = SEEN.at(-1)
 ok('enrol: right path, consent code and version', enrolReq.path === '/abha/api/v3/enrollment/enrol/byAadhaar' && enrolReq.init.body.consent.code === 'abha-enrollment' && enrolReq.init.body.consent.version === '1.4')
 ok('enrol: the OTP is never sent in the clear', !JSON.stringify(enrolReq).includes(`"${OTP}"`) && enrolReq.init.body.authData.otp.otpValue.startsWith('ENC('))
@@ -100,7 +100,7 @@ ok('find: no profile chosen, no OTP', (await findAbhaSendOtp(d, { txnId: 'S1', i
 d = mk(() => ({ status: 200, body: { ABHANumber: '91-1234-5678-9015', preferredAbhaAddress: 'test.patient90@sbx', firstName: 'Test', middleName: '', lastName: 'Patient', dayOfBirth: '1', monthOfBirth: '1', yearOfBirth: '1990', gender: 'M', mobile: 'xxxxxx3210', kycVerified: true, profilePhoto: 'BIGPHOTO' } }))
 const pr = await getProfile(d, 'XTOK')
 q = SEEN.at(-1)
-ok('profile: summarised with date of birth and preferred address; token sent as X-token Bearer', pr.ok && pr.profile.dob === '01-01-1990' && pr.profile.addresses[0] === 'test.patient90@sbx' && pr.profile.kycVerified === true && q.init.headers['X-token'] === 'Bearer XTOK' && !JSON.stringify(pr).includes('BIGPHOTO'))
+ok('profile: summarised with date of birth and preferred address; token sent as X-token Bearer', pr.ok && pr.profile.dob === '01-01-1990' && pr.profile.addresses[0] === 'test.patient90@sbx' && pr.profile.kycVerified === true && q.init.headers['X-token'] === 'Bearer XTOK' && pr.profile.photo === 'BIGPHOTO' && !JSON.stringify(pr).includes('XTOK'))
 
 // ── the ABHA card ──
 const raw = (res) => ({ raw: async (path, init) => { SEEN.push({ path, init }); return res } })
