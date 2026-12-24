@@ -17,6 +17,7 @@ type Cand = { member_id: string; name: string; phone: string | null; age_years: 
 
 export default function AbhaShareInbox({ businessId, onOpenPatient }: { businessId: string; onOpenPatient: (memberId: string) => void }) {
   const [rows, setRows] = useState<AbhaShare[]>([])
+  const [matched, setMatched] = useState<(AbhaShare & { patient_member_id: string })[]>([])
   const [cands, setCands] = useState<Record<string, Cand[]>>({})
   const [mobile, setMobile] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<string | null>(null)
@@ -26,6 +27,10 @@ export default function AbhaShareInbox({ businessId, onOpenPatient }: { business
     const { data } = await supabase.from('abdm_shares').select('*').eq('business_id', businessId).eq('status', 'new').order('created_at', { ascending: false }).limit(20)
     const list = (data ?? []) as AbhaShare[]
     setRows(list)
+    // Today's scans that found their record by themselves: nothing to do, but reception needs the token.
+    const today = new Date(); today.setHours(0, 0, 0, 0)
+    const { data: done } = await supabase.from('abdm_shares').select('*').eq('business_id', businessId).eq('status', 'linked').gte('created_at', today.toISOString()).order('created_at', { ascending: false }).limit(20)
+    setMatched((done ?? []) as (AbhaShare & { patient_member_id: string })[])
     for (const s of list) {
       const { data: m } = await supabase.rpc('sehat_abdm_match_patient', { p_business: businessId, p_abha: s.abha_number ?? '', p_name: s.name ?? '', p_gender: s.gender, p_dob: dobOf(s), p_mobile: (s.phone ?? '').replace(/\D/g, '').slice(-10) || null })
       setCands(c => ({ ...c, [s.id]: ((m as { candidates?: Cand[] } | null)?.candidates ?? []) }))
@@ -44,10 +49,10 @@ export default function AbhaShareInbox({ businessId, onOpenPatient }: { business
     onOpenPatient(memberId)
   })
 
-  if (rows.length === 0) return null
+  if (rows.length === 0 && matched.length === 0) return null
   return (
     <div style={box}>
-      <div style={{ fontSize: 14, fontWeight: 800, color: BIZ.ink }}>Scanned at the counter ({rows.length})</div>
+      <div style={{ fontSize: 14, fontWeight: 800, color: BIZ.ink }}>Scanned at the counter ({rows.length + matched.length})</div>
       {rows.map(s => (
         <div key={s.id} style={{ padding: 10, background: '#fff', border: `1px solid ${BIZ.border}`, borderRadius: 8, display: 'grid', gap: 6 }}>
           <div style={{ fontSize: 13.5 }}>
@@ -66,6 +71,15 @@ export default function AbhaShareInbox({ businessId, onOpenPatient }: { business
             <button style={btn(true)} disabled={busy === s.id || !/^[6-9][0-9]{9}$/.test(mobile[s.id] ?? '')} onClick={() => register(s)}>Register as a new patient</button>
             <button style={btn(false)} disabled={busy === s.id} onClick={() => act(s.id, async () => { const { error } = await supabase.rpc('sehat_abdm_dismiss_share', { p_share: s.id }); if (error) throw new Error(error.message) })}>Dismiss</button>
           </div>
+        </div>
+      ))}
+      {matched.map(s => (
+        <div key={s.id} style={{ padding: 10, background: '#fff', border: `1px solid ${BIZ.border}`, borderRadius: 8, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ fontSize: 13.5 }}>
+            <b>Token {s.token_number}</b> · counter {s.counter_id} · <b>{s.name || 'Name not shared'}</b> · <span style={{ color: '#1f6b2c' }}>on their record ✓</span>
+            <div style={{ fontSize: 12, color: BIZ.muted }}>{s.abha_address}</div>
+          </div>
+          <button style={btn(false)} onClick={() => onOpenPatient(s.patient_member_id)}>Open record</button>
         </div>
       ))}
       {err && <div style={{ fontSize: 13, color: '#b3261e' }}>{err}</div>}
