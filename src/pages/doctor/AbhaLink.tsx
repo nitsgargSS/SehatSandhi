@@ -126,7 +126,9 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
   const errBox = err && (
     <div style={{ display: 'grid', gap: 6 }}>
       <div style={{ fontSize: 13, color: '#b3261e' }}>{err}</div>
-      {noAbha && onCreate && (way === 'find' || way === 'aadhaar') && <div><button style={primary(false)} onClick={() => onCreate(way === 'aadhaar' ? digits : undefined)}>Create an ABHA instead</button></div>}
+      {/* VRFY_ABHA_303 offers creation to a patient with no ABHA. One who has a number is never offered a second. */}
+      {noAbha && initialNumber && <div style={{ fontSize: 13, color: BIZ.ink }}>{patientName} already has ABHA {initialNumber}. Go back and verify with the ABHA number.</div>}
+      {noAbha && !initialNumber && onCreate && (way === 'find' || way === 'aadhaar') && <div><button style={primary(false)} onClick={() => onCreate(way === 'aadhaar' ? digits : undefined)}>Create an ABHA instead</button></div>}
     </div>
   )
 

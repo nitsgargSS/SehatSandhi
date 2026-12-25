@@ -164,6 +164,11 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
       if (body.consent !== true || body.declarationsOk !== true || str('consentVersion') !== CONSENT.version) {
         return json({ error: 'Please read and accept the terms first.' }, 400)
       }
+      // A patient whose ABHA ABDM has confirmed is not given a second one, from another Aadhaar or otherwise.
+      if (memberId) {
+        const { data: m } = await db.from('patient_members').select('abha_confirmed_number').eq('id', memberId).maybeSingle()
+        if (m?.abha_confirmed_number) return json({ error: `This patient already has ABHA ${m.abha_confirmed_number}. Verify it instead of creating one.` }, 409)
+      }
       const since = new Date(Date.now() - 10 * 60_000).toISOString()
       const { count } = await db.from('abdm_abha_events').select('id', { count: 'exact', head: true }).eq('created_by', uid).eq('kind', 'otp_requested').gte('created_at', since)
       if ((count ?? 0) >= 6) return json({ error: 'Too many OTP requests. Try again in 10 minutes.' }, 429)
