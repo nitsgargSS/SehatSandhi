@@ -46,6 +46,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
   const [addr, setAddr] = useState('')
   const [agreed, setAgreed] = useState(false)
   const [value, setValue] = useState(initialNumber ?? '')
+  const [foundBy, setFoundBy] = useState('')   // the mobile searched with, not to be asked for again
   const [txnId, setTxnId] = useState('')
   const [found, setFound] = useState<FoundAbha[]>([])
   const [pick, setPick] = useState<number | null>(null)
@@ -85,7 +86,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
         if (resend && pick !== null) {
           const r = await abhaFindOtp(businessId, txnId, pick, memberId); setTxnId(r.txnId); setMessage(r.message); setOtp(''); setWait(RESEND_WAIT); setResends(n => n + 1); setStep('otp')
         } else {
-          const r = await abhaFind(businessId, digits); setTxnId(r.txnId); setFound(r.found); setPick(r.found.length === 1 ? r.found[0].index : null); setStep('pick')
+          const r = await abhaFind(businessId, digits); setFoundBy(digits); setTxnId(r.txnId); setFound(r.found); setPick(r.found.length === 1 ? r.found[0].index : null); setStep('pick')
         }
       } else {
         const aadhaarWay = way === 'address' ? addrMode === 'address-aadhaar' : needsTerms
@@ -105,7 +106,10 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
     try {
       const r = way === 'find' ? await abhaFindVerify(businessId, txnId, otp, memberId) : await abhaLoginVerify(businessId, modeNow(), txnId, otp, memberId)
       setTxnId(r.txnId); setProfile(r.profile); setDetails(detailsFrom(r.profile)); setLinkedTo(r.linkedTo); setValue(''); setOtp('')
-      if (onVerified) { onVerified({ txnId: r.txnId, profile: r.profile, linkedTo: r.linkedTo }); return }
+      if (onVerified) {
+        const profile = way === 'find' && !/^[6-9][0-9]{9}$/.test(r.profile.mobile) ? { ...r.profile, mobile: foundBy } : r.profile
+        onVerified({ txnId: r.txnId, profile, linkedTo: r.linkedTo }); return
+      }
       setStep('profile')
     } catch (e) { bad(e) } finally { setBusy(false) }
   }

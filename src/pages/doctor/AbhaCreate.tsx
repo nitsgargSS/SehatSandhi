@@ -96,7 +96,9 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
   }
   const link = async (claimedNow?: string) => {
     if (!memberId && onVerified && profile) {
-      onVerified({ txnId, profile: claimedNow ? { ...profile, addresses: [claimedNow, ...profile.addresses] } : profile, linkedTo: null }); return
+      // The mobile typed for ABHA messages (verified, or the Aadhaar one) goes along, so registration does not ask for it again.
+      const known = /^[6-9][0-9]{9}$/.test(mobile) ? mobile : profile.mobile
+      onVerified({ txnId, profile: { ...profile, mobile: known, addresses: claimedNow ? [claimedNow, ...profile.addresses] : profile.addresses }, linkedTo: null }); return
     }
     setBusy(true); setErr('')
     try { const r = await abhaSave(businessId, txnId, memberId, details ?? undefined); setSaved({ number: r.abha_number, address: r.abha_address }); setStep('done') }
