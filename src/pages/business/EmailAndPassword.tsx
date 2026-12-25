@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { isValidEmail, normEmail, checkPassword } from '../../lib/credentials'
 import { BIZ } from './shared'
+import { IS_STAGING } from '../../lib/env'
 
 // Step 2's email and password (26 Sep 2026): the business signs in with its own
 // password from the start, and resets it with an emailed code if forgotten.
@@ -37,12 +38,13 @@ export default function EmailAndPassword({ email, onEmail, state, onState, locke
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
+  const [devCode, setDevCode] = useState('')
 
   const addr = normEmail(email)
   const verified = !!addr && state.verifiedEmail === addr
 
   const send = async () => {
-    setErr(''); setMsg('')
+    setErr(''); setMsg(''); setDevCode('')
     if (!isValidEmail(email)) { setErr('Enter a valid email address first.'); return }
     setBusy(true)
     try {
@@ -51,6 +53,13 @@ export default function EmailAndPassword({ email, onEmail, state, onState, locke
         .then(r => r, () => ({ data: null }))
       if ((data as { email_taken?: boolean } | null)?.email_taken) {
         setErr('A business is already registered with this email. Sign in at sehatsandhi.com/business/login instead.')
+        return
+      }
+      // An autofill address has no inbox, so staging shows its code here.
+      if (IS_STAGING && /^sandbox\+\d+@sehatsandhi\.test$/.test(addr!)) {
+        const { data: test, error: tErr } = await supabase.functions.invoke('sandbox-email-code', { body: { email: addr } })
+        if (tErr || !test?.devCode) { setErr('Could not get the test code. Is sandbox-email-code deployed?'); return }
+        setDevCode(test.devCode); setCodeSent(true)
         return
       }
       const { error } = await supabase.auth.signInWithOtp({ email: addr!, options: { shouldCreateUser: true } })
@@ -85,7 +94,7 @@ export default function EmailAndPassword({ email, onEmail, state, onState, locke
         <label style={labelStyle}>Email *</label>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <input value={email} disabled={locked}
-            onChange={e => { onEmail(e.target.value); setCodeSent(false); setCode(''); setErr(''); setMsg('') }}
+            onChange={e => { onEmail(e.target.value); setCodeSent(false); setCode(''); setErr(''); setMsg(''); setDevCode('') }}
             placeholder="you@example.com" type="email" inputMode="email" autoComplete="email"
             style={{ ...box, flex: '1 1 240px', minWidth: 0 }} />
           {verified ? (
@@ -112,6 +121,9 @@ export default function EmailAndPassword({ email, onEmail, state, onState, locke
             Confirm code
           </button>
         </div>
+      )}
+      {devCode && codeSent && !verified && (
+        <p style={{ fontSize: 13, color: BIZ.ink, margin: 0 }}>Test mode — your code is <strong>{devCode}</strong></p>
       )}
       {msg && <p style={{ fontSize: 13, color: BIZ.muted, margin: 0 }}>{msg}</p>}
       {err && <p style={{ fontSize: 13, color: '#c0392b', margin: 0 }}>{err}</p>}

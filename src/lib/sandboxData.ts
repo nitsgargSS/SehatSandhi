@@ -34,8 +34,9 @@ export const newRunId = (): number => int(1000, 9999)
  * ^91[6-9][0-9]{9}$ — generating a number that satisfies the stricter rule
  * keeps this usable if a form is ever pointed at that table.
  */
-export const testPhone = (): string =>
-  String(pick([6, 7, 8, 9])) + String(int(100000000, 999999999))
+// 90003 xxxxx: a test number, so no real person is ever messaged and its login
+// codes show on screen (supabase/functions/_shared/testNumbers.ts).
+export const testPhone = (): string => `90003${int(10000, 99999)}`
 
 export const testEmail = (run: number): string => `sandbox+${run}@sehatsandhi.test`
 
