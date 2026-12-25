@@ -135,7 +135,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
       <div style={{ display: 'grid', gap: 8 }}>
         {WAYS.map(w => (
           <label key={w.id} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14, cursor: 'pointer' }}>
-            <input type="radio" name="abha-way" checked={way === w.id} onChange={() => setWay(w.id)} style={{ marginTop: 3 }} />
+            <input type="radio" name="abha-way" checked={way === w.id} onChange={() => { setWay(w.id); setValue(w.id === 'abha-mobile' || w.id === 'abha-aadhaar' ? initialNumber ?? '' : '') }} style={{ marginTop: 3 }} />
             <span><b>{w.label}</b><span style={{ display: 'block', fontSize: 12, color: BIZ.muted }}>{w.hint}</span></span>
           </label>
         ))}
