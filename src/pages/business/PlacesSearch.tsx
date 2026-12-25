@@ -22,6 +22,18 @@ import { useNearbyBias } from '../../lib/useNearbyBias'
 
 const DEBOUNCE_MS = 300
 
+// Spelling that differs only in punctuation or a doubled letter is the same
+// name here: "S.N." and "SN", "Aggarwal" and "Agarwal".
+const loose = (s: string) =>
+  s.toLowerCase().replace(/[.'’]/g, '').replace(/(\p{L})\1+/gu, '$1')
+
+// Google always answers with its nearest guesses, even for a clinic it has never
+// heard of. For a business name, keep only those that carry every typed word.
+export function matchesTyped(typed: string, s: { primary: string; secondary: string }) {
+  const hay = loose(`${s.primary} ${s.secondary}`)
+  return loose(typed).split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean).every(w => hay.includes(w))
+}
+
 export function PlacesSearch({
   label, hint, placeholder, value, onChange, onPick, mode = 'business',
 }: {
@@ -54,6 +66,11 @@ export function PlacesSearch({
   // list under the cursor with the one entry already chosen.
   const justPicked = useRef(false)
 
+  // The list belongs to someone typing here. A value set from outside (test
+  // autofill, another field's pick) must not open it: with no focus there is no
+  // blur to close it again.
+  const focused = useRef(false)
+
   useEffect(() => {
     if (justPicked.current) { justPicked.current = false; return }
     if (picked || value.trim().length < 3) { setSuggestions([]); return }
@@ -61,7 +78,10 @@ export function PlacesSearch({
     const t = setTimeout(async () => {
       setBusy(true)
       const found = await suggestPlaces(value, session.current, bias, mode)
-      if (seq === latest.current) { setSuggestions(found); setOpen(true) }
+      if (seq === latest.current) {
+        setSuggestions(mode === 'business' ? found.filter(f => matchesTyped(value, f)) : found)
+        setOpen(focused.current)
+      }
       setBusy(false)
     }, DEBOUNCE_MS)
     return () => clearTimeout(t)
@@ -103,9 +123,9 @@ export function PlacesSearch({
         <input
           value={value}
           onChange={e => { onChange(e.target.value); if (picked) clear() }}
-          onFocus={() => suggestions.length && setOpen(true)}
+          onFocus={() => { focused.current = true; if (suggestions.length) setOpen(true) }}
           // A click on a suggestion has to land before the list closes.
-          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onBlur={() => { focused.current = false; setTimeout(() => setOpen(false), 150) }}
           placeholder={placeholder}
           autoComplete="off"
           style={{
