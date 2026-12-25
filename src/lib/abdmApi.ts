@@ -71,6 +71,12 @@ export async function abhaPatientProfile(businessId: string, memberId: string): 
   return data ?? null
 }
 
+/** The contact details ABDM leaves editable, corrected on the record (0385). */
+export async function abhaUpdateContact(businessId: string, memberId: string, details: AbhaDetailFields) {
+  const { error } = await supabase.rpc('sehat_abdm_update_contact', { p_business: businessId, p_member: memberId, p_details: details })
+  if (error) throw new Error(error.message)
+}
+
 // ── Verifying an EXISTING ABHA (login by ABHA number / Aadhaar, or find by mobile) ──
 export type VerifyMode = 'abha-number-mobile' | 'abha-number-aadhaar' | 'aadhaar' | 'address-mobile' | 'address-aadhaar'
 export interface FoundAbha { index: number; abhaNumber: string; name: string; gender: string; kycVerified: boolean }

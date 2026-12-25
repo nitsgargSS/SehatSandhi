@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { BIZ } from '../business/shared'
-import { abdmEnabled, setAbha, formatAbhaNumber, abhaPatientProfile } from '../../lib/abdmApi'
+import { abdmEnabled, setAbha, formatAbhaNumber, abhaPatientProfile, abhaUpdateContact, type AbhaDetailFields } from '../../lib/abdmApi'
 import AbhaCreate from './AbhaCreate'
 import AbhaLink from './AbhaLink'
-import { AbhaPhoto } from './AbhaDetails'
+import AbhaDetails, { AbhaPhoto } from './AbhaDetails'
 import { useAbhaConfirmed } from './useAbhaConfirmed'
 import type { PatientSummary } from '../../lib/patientsApi'
 
@@ -15,9 +15,12 @@ import type { PatientSummary } from '../../lib/patientsApi'
 const input: React.CSSProperties = { padding: '7px 10px', borderRadius: 8, border: `1px solid ${BIZ.border}`, fontSize: 13.5 }
 const link: React.CSSProperties = { color: '#0f6b4a', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline', padding: 0, fontSize: 12.5 }
 
-export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
+export default function AbhaLine({ businessId, memberId, summary, onSaved, address }: {
   businessId: string; memberId: string; summary: PatientSummary; onSaved: () => void
+  /** The record's own address line: shown until details from an ABHA take its place. */
+  address: React.ReactNode
 }) {
+  const [contact, setContact] = useState<AbhaDetailFields | null>(null)
   const [on, setOn] = useState(false)
   const [edit, setEdit] = useState<{ number: string; address: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -32,7 +35,7 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
     if (on) abhaPatientProfile(businessId, memberId).then(setKept).catch(() => setKept(null))
   }, [on, businessId, memberId, summary.abha_verified_at, creating, linking])
   const confirmed = useAbhaConfirmed(memberId, summary.abha_verified_at)
-  if (!on) return null
+  if (!on) return <>{address}</>
 
   const has = !!(summary.abha_number || summary.abha_address)
   const save = async (number: string, address: string) => {
@@ -41,6 +44,15 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
     catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   const digits = edit ? edit.number.replace(/\D/g, '').length : 0
+  const saveContact = async () => {
+    if (!contact) return
+    setBusy(true); setErr('')
+    try {
+      await abhaUpdateContact(businessId, memberId, contact)
+      setKept(await abhaPatientProfile(businessId, memberId))
+      setContact(null); onSaved()
+    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  }
   // 0358: the patient's own ABHA, created with their Aadhaar OTP.
   if (linking) return <AbhaLink businessId={businessId} memberId={memberId} patientName={summary.full_name} initialNumber={summary.abha_number} onLinked={onSaved}
     onDone={() => { setLinking(false); onSaved() }} onCancel={() => setLinking(false)}
@@ -48,7 +60,30 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
   if (creating) return <AbhaCreate onLinked={onSaved} initialAadhaar={newAadhaar} businessId={businessId} memberId={memberId} patientName={summary.full_name} patientPhone={(summary as { phone?: string | null }).phone ?? null}
     onDone={() => { setCreating(false); onSaved() }} onCancel={() => setCreating(false)} />
 
+  // VRFY_ABHA_306: what ABDM leaves editable is edited here, as one set. Name, birth date and gender are not in it.
+  const contactBlock = !kept ? address : contact ? (
+    <div style={{ marginTop: 8, padding: 12, borderRadius: 10, background: '#f6faf8', border: `1px solid ${BIZ.border}`, display: 'grid', gap: 8, maxWidth: 620 }}>
+      <AbhaDetails value={contact} onChange={setContact} />
+      {err && <div style={{ fontSize: 13, color: '#b3261e' }}>{err}</div>}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button disabled={busy} onClick={saveContact} style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#0f6b4a', color: '#fff', fontWeight: 700, cursor: 'pointer', opacity: busy ? .6 : 1 }}>{busy ? 'Saving…' : 'Save'}</button>
+        <button onClick={() => { setContact(null); setErr('') }} style={{ padding: '7px 14px', borderRadius: 8, border: `1px solid ${BIZ.border}`, background: '#fff', cursor: 'pointer' }}>Cancel</button>
+      </div>
+    </div>
+  ) : (
+    <div style={{ fontSize: 13, color: BIZ.muted, marginTop: 3 }}>
+      {[kept.address, kept.city, kept.district, kept.state, kept.pin_code].filter(Boolean).join(', ') || <span style={{ color: BIZ.mutedWarm }}>No address</span>}
+      {(kept.mobile || kept.email) && <span style={{ display: 'block' }}>{[kept.mobile, kept.email].filter(Boolean).join(' · ')}</span>}
+      <button style={link} onClick={() => { setErr(''); setContact({ address: kept.address ?? '', city: kept.city ?? '', district: kept.district ?? '',
+        state: kept.state ?? '', pinCode: kept.pin_code ?? '', mobile: kept.mobile ?? '', email: kept.email ?? '' }) }}>
+        Edit address, mobile and email
+      </button>
+    </div>
+  )
+
   if (!edit) return (
+    <>
+    {contactBlock}
     <div style={{ fontSize: 12.5, color: BIZ.muted, marginTop: 3, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
       {has ? (
         <>
@@ -71,15 +106,10 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
           <button style={link} onClick={() => setEdit({ number: '', address: '' })}>Add an existing ABHA</button>
         </>
       )}
-      {kept && (
-        <span style={{ flexBasis: '100%', display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-          <AbhaPhoto photo={kept.photo} />
-          <span>{kept.address && <span style={{ fontWeight: 700 }}>Address entered with the ABHA: </span>}{[kept.address, kept.city, kept.district, kept.state, kept.pin_code].filter(Boolean).join(', ')}
-            {(kept.mobile || kept.email) && <span style={{ display: 'block' }}>{[kept.mobile, kept.email].filter(Boolean).join(' · ')}</span>}</span>
-        </span>
-      )}
-      {err && <span style={{ color: '#b3261e' }}>{err}</span>}
+      {kept?.photo && <span style={{ flexBasis: '100%' }}><AbhaPhoto photo={kept.photo} /></span>}
+      {err && !contact && <span style={{ color: '#b3261e' }}>{err}</span>}
     </div>
+    </>
   )
 
   return (
