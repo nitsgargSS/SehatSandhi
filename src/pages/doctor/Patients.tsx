@@ -177,6 +177,8 @@ export default function Patients({ businessId, practitionerId, doctorId, openMem
   // openMemberId: another tab (My practice, Doctors) asked to open this patient.
   const [selected, setSelected] = useState<string | null>(openMemberId ?? null)
   useEffect(() => { if (openMemberId) setSelected(openMemberId) }, [openMemberId])
+  // Opening a patient closes "Register with ABHA": left open, it sat above their record with its own ABHA questions.
+  useEffect(() => { if (selected) setAbhaRegister(false) }, [selected])
   const [error, setError] = useState('')
 
   // Two ways to find somebody: by who they are, or by what they were treated
@@ -306,7 +308,7 @@ export default function Patients({ businessId, practitionerId, doctorId, openMem
           <button type="submit" style={{ ...btn(false), fontSize: 12.5, flex: '0 0 auto' }}>Search</button>
           {mode === 'name' && (
             <button type="button" style={{ ...btn(true), fontSize: 12.5, flex: '0 0 auto' }}
-              onClick={() => { setRegistering(true); setSelected(null) }}>
+              onClick={() => { setRegistering(true); setAbhaRegister(false); setSelected(null) }}>
               <Plus className="w-3.5 h-3.5" style={{ display: 'inline', marginRight: 4 }} />
               New patient
             </button>
