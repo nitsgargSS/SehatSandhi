@@ -73,12 +73,7 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
 
   if (!got && creating) return <AbhaCreate businessId={businessId} memberId="" patientName="" patientPhone={null} initialAadhaar={creating.aadhaar}
     onDone={onCancel} onCancel={() => setCreating(null)} onVerified={verified} />
-  if (!got) return (
-    <div style={{ display: 'grid', gap: 6 }}>
-      <AbhaLink businessId={businessId} memberId="" patientName="" onDone={onCancel} onCancel={onCancel} onVerified={verified} onCreate={aadhaar => setCreating({ aadhaar })} />
-      <div><button style={ghost} onClick={() => setCreating({})}>The patient has no ABHA: create one with Aadhaar</button></div>
-    </div>
-  )
+  if (!got) return <AbhaLink businessId={businessId} memberId="" patientName="" onDone={onCancel} onCancel={onCancel} onVerified={verified} onCreate={aadhaar => setCreating({ aadhaar })} />
 
   if (done) return (
     <div style={box}>
