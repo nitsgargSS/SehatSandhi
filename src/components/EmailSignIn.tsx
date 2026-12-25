@@ -204,7 +204,7 @@ export default function EmailSignIn({ onSignedIn, intro, submitLabel = 'Sign in'
           — a manager who signed in by code — would not look under "Forgot". */}
       {step === 'enter' && (
         <div className="flex gap-2 flex-wrap">
-          {([['code', 'Email me a code'], ...(whatsapp ? [['whatsapp', 'WhatsApp code']] : []), ['password', 'Password'], ['reset', 'Set a password']] as [Mode, string][]).map(([m, label]) => (
+          {([['code', 'Email me a code'], ...(whatsapp ? [['whatsapp', 'WhatsApp code']] : []), ['password', 'Password'], ['reset', 'Set or change password']] as [Mode, string][]).map(([m, label]) => (
             <button key={m} type="button" onClick={() => reset(m)}
               className={`text-sm font-semibold px-4 py-2 rounded-xl transition ${
                 mode === m ? 'bg-teal-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
@@ -232,7 +232,7 @@ export default function EmailSignIn({ onSignedIn, intro, submitLabel = 'Sign in'
           </button>
           <button type="button" onClick={() => reset('reset')}
             className="text-sm text-teal-700 hover:underline">
-            Forgot it, or never set one? Set a password
+            Change or forgot your password? Set a new one
           </button>
         </form>
       )}
@@ -245,7 +245,7 @@ export default function EmailSignIn({ onSignedIn, intro, submitLabel = 'Sign in'
             {busy ? <Spinner /> : mode === 'reset' ? 'Send me a code to set my password' : 'Send me a code'}
           </button>
           {mode === 'reset' && (
-            <p className="text-xs text-gray-500">We email you a 6-digit code to prove the address is yours, then you choose a password. Works for a new password or a forgotten one.</p>
+            <p className="text-xs text-gray-500">We email you a 6-digit code to prove the address is yours, then you choose a password. Use this to set, change or recover your password.</p>
           )}
           {mode === 'reset' && (
             <button type="button" onClick={() => reset('password')}
