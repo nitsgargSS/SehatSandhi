@@ -170,9 +170,11 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
   if (step === 'profile' && profile) return (
     <div style={box}>
       {title}
-      <div style={{ fontSize: 13.5, color: BIZ.ink }}>
-        {isNew ? 'A new ABHA has been created.' : 'This Aadhaar already has an ABHA. It will be linked to this patient.'}
-      </div>
+      {isNew
+        ? <div style={{ fontSize: 13.5, color: BIZ.ink }}>A new ABHA has been created.</div>
+        : <div role="status" style={{ padding: '10px 12px', borderRadius: 8, background: '#f9eeda', color: '#6b4400', fontSize: 13.5, lineHeight: 1.5 }}>
+            <b style={{ display: 'block' }}>No new ABHA was created.</b>This Aadhaar already has the ABHA below. It is the same number as before, and can be linked to the patient.
+          </div>}
       <div style={{ padding: 12, borderRadius: 8, background: '#fff', border: `1px solid ${BIZ.border}`, display: 'grid', gap: 3, fontSize: 13.5 }}>
         <AbhaPhoto photo={profile.photo} />
         <div><b>ABHA number</b> <span style={{ fontSize: 18, fontWeight: 800, letterSpacing: .5 }}>{profile.abhaNumber}</span></div>
@@ -181,10 +183,10 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
         {profile.addresses.length > 0 && <div><b>ABHA address</b> {profile.addresses.join(', ')}</div>}
       </div>
       {memberId && details && <AbhaDetails value={details} onChange={setDetails} />}
-      <AbhaCommMobile businessId={businessId} txnId={txnId} memberId={memberId} typedMobile={mobile} profileMobile={profile.mobile} onReady={setMobileReady} />
+      {isNew && <AbhaCommMobile businessId={businessId} txnId={txnId} memberId={memberId} typedMobile={mobile} profileMobile={profile.mobile} onReady={setMobileReady} />}
       {errBox}
       <div style={{ display: 'flex', gap: 8 }}>
-        <button disabled={busy || !mobileReady} style={primary(busy || !mobileReady)} onClick={toAddress}>{busy ? 'Working…' : !isNew && profile.addresses.length ? (memberId ? 'Link to patient' : 'Continue') : 'Choose ABHA address'}</button>
+        <button disabled={busy || (isNew && !mobileReady)} style={primary(busy || (isNew && !mobileReady))} onClick={toAddress}>{busy ? 'Working…' : !isNew && profile.addresses.length ? (memberId ? 'Link to patient' : 'Continue') : 'Choose ABHA address'}</button>
         <button style={ghost} onClick={onCancel}>Cancel</button>
       </div>
     </div>
