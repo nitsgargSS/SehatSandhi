@@ -4,6 +4,7 @@ import { abdmEnabled, setAbha, formatAbhaNumber, abhaPatientProfile } from '../.
 import AbhaCreate from './AbhaCreate'
 import AbhaLink from './AbhaLink'
 import { AbhaPhoto } from './AbhaDetails'
+import { useAbhaConfirmed } from './useAbhaConfirmed'
 import type { PatientSummary } from '../../lib/patientsApi'
 
 // 0287: the patient's ABHA in their header, for a clinic with ABDM switched on.
@@ -30,6 +31,7 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
     setKept(null)
     if (on) abhaPatientProfile(businessId, memberId).then(setKept).catch(() => setKept(null))
   }, [on, businessId, memberId, summary.abha_verified_at, creating, linking])
+  const confirmed = useAbhaConfirmed(memberId, summary.abha_verified_at)
   if (!on) return null
 
   const has = !!(summary.abha_number || summary.abha_address)
@@ -84,13 +86,14 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
     <div style={{ marginTop: 8, padding: 12, borderRadius: 10, background: '#f6faf8', border: `1px solid ${BIZ.border}`, display: 'grid', gap: 8, maxWidth: 520 }}>
       <div style={{ fontSize: 13, fontWeight: 700, color: BIZ.ink }}>ABHA — from the patient's ABHA card or app</div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <input style={{ ...input, flex: '1 1 190px' }} placeholder="ABHA number, 14 digits" inputMode="numeric" autoFocus
+        <input style={{ ...input, flex: '1 1 190px', ...(confirmed ? { background: '#eef0ef', color: BIZ.muted, cursor: 'not-allowed' } : {}) }} placeholder="ABHA number, 14 digits" inputMode="numeric" autoFocus={!confirmed} disabled={confirmed}
           value={edit.number} onChange={e => setEdit({ ...edit, number: formatAbhaNumber(e.target.value) })} aria-label="ABHA number" />
         <input style={{ ...input, flex: '1 1 190px' }} placeholder="ABHA address, e.g. ravi.kumar@abdm"
           value={edit.address} onChange={e => setEdit({ ...edit, address: e.target.value.replace(/\s/g, '').toLowerCase() })} aria-label="ABHA address" />
       </div>
       <div style={{ fontSize: 12, color: BIZ.muted }}>
-        Either one is enough. Typed in, it shows as not verified until the patient confirms it with ABDM.
+        {confirmed ? 'ABDM confirmed this ABHA number, so it cannot be changed. A changed address shows as not verified until confirmed again.'
+          : 'Either one is enough. Typed in, it shows as not verified until the patient confirms it with ABDM.'}
       </div>
       {err && <div style={{ fontSize: 13, color: '#b3261e' }}>{err}</div>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -99,7 +102,7 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
           {busy ? 'Saving…' : 'Save'}
         </button>
         <button onClick={() => { setEdit(null); setErr('') }} style={{ padding: '7px 14px', borderRadius: 8, border: `1px solid ${BIZ.border}`, background: '#fff', cursor: 'pointer' }}>Cancel</button>
-        {has && (
+        {has && !confirmed && (
           <button disabled={busy} onClick={() => save('', '')} style={{ ...link, color: '#b3261e', marginLeft: 'auto' }}>Remove ABHA</button>
         )}
       </div>

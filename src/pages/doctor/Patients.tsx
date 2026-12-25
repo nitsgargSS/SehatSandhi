@@ -51,6 +51,7 @@ import {
   ClinicalHit, RecordSource, OtType, Surgery, NewSurgery,
 } from '../../lib/surgeryApi'
 import AbhaRegister from './AbhaRegister'
+import { useAbhaConfirmed } from './useAbhaConfirmed'
 import AbhaShareInbox from './AbhaShareInbox'
 import { abdmEnabled } from '../../lib/abdmApi'
 import { getLabSettings, getTests, getPackages, getOrders, createOrder, getUploads, STATUS_LABEL, LabTest, LabPackage, LabOrder, UploadedReport } from '../../lib/labApi'
@@ -4583,6 +4584,11 @@ function PatientDetailsEditor({ businessId, memberId, summary, onSaved }: {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
+  // 0383: what ABDM confirmed is greyed out, not refused after typing.
+  const locked = useAbhaConfirmed(memberId, summary.abha_verified_at)
+  const lockGender = locked && !!summary.gender
+  const lockDob = locked && !!summary.date_of_birth
+  const off = (is: boolean): React.CSSProperties => (is ? { background: '#eef0ef', color: BIZ.muted, cursor: 'not-allowed' } : {})
 
   const start = () => {
     setF({
@@ -4623,18 +4629,19 @@ function PatientDetailsEditor({ businessId, memberId, summary, onSaved }: {
   return (
     <div style={{ marginTop: 8, padding: 12, borderRadius: 10, background: '#f6faf8', border: `1px solid ${BIZ.border}`, display: 'grid', gap: 8 }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <input style={{ ...input, flex: '2 1 220px' }} placeholder="Full name" value={f.name} maxLength={80} onChange={e => setF({ ...f, name: e.target.value })} aria-label="Full name" />
+        <input style={{ ...input, flex: '2 1 220px', ...off(locked) }} placeholder="Full name" value={f.name} maxLength={80} disabled={locked} onChange={e => setF({ ...f, name: e.target.value })} aria-label="Full name" />
         <input style={{ ...input, flex: '2 1 200px' }} placeholder="Also known as (maiden name)" value={f.aka} maxLength={80} onChange={e => setF({ ...f, aka: e.target.value })} aria-label="Also known as" />
-        <select style={{ ...input, flex: '0 1 120px' }} value={f.gender} onChange={e => setF({ ...f, gender: e.target.value })} aria-label="Gender">
+        <select style={{ ...input, flex: '0 1 120px', ...off(lockGender) }} disabled={lockGender} value={f.gender} onChange={e => setF({ ...f, gender: e.target.value })} aria-label="Gender">
           <option value="">Gender</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option>
         </select>
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <input style={{ ...input, flex: '0 1 90px' }} placeholder="Age" inputMode="numeric" value={f.age} disabled={!!f.dob}
+        <input style={{ ...input, flex: '0 1 90px', ...off(lockDob) }} placeholder="Age" inputMode="numeric" value={f.age} disabled={!!f.dob || lockDob}
           onChange={e => setF({ ...f, age: e.target.value.replace(/\D/g, '').slice(0, 3) })} aria-label="Age in years" />
         <span style={{ fontSize: 12, color: BIZ.muted }}>or date of birth</span>
-        <input type="date" style={{ ...input, flex: '0 1 160px' }} value={f.dob} onChange={e => setF({ ...f, dob: e.target.value })} aria-label="Date of birth" />
+        <input type="date" style={{ ...input, flex: '0 1 160px', ...off(lockDob) }} disabled={lockDob} value={f.dob} onChange={e => setF({ ...f, dob: e.target.value })} aria-label="Date of birth" />
       </div>
+      {locked && <div style={{ fontSize: 12, color: BIZ.muted }}>Name, date of birth and gender are confirmed by ABDM (ABHA) and cannot be changed. "Also known as" can.</div>}
       {err && <div style={{ fontSize: 13, color: '#b3261e' }}>{err}</div>}
       <div style={{ display: 'flex', gap: 8 }}>
         <button style={btn(true)} disabled={busy || f.name.trim().length < 2} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
