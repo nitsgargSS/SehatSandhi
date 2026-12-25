@@ -52,6 +52,7 @@ import {
 } from '../../lib/surgeryApi'
 import AbhaRegister from './AbhaRegister'
 import { useAbhaConfirmed } from './useAbhaConfirmed'
+import { lookupPin } from '../../lib/pinLookup'
 import AbhaShareInbox from './AbhaShareInbox'
 import { abdmEnabled } from '../../lib/abdmApi'
 import { getLabSettings, getTests, getPackages, getOrders, createOrder, getUploads, STATUS_LABEL, LabTest, LabPackage, LabOrder, UploadedReport } from '../../lib/labApi'
@@ -786,7 +787,11 @@ function RegisterPatient({ businessId, initial, onCancel, onDone, practitionerId
           <div style={{ flex: '0 1 130px' }}><div style={label}>PIN code</div>
             <input style={input} inputMode="numeric" maxLength={6} value={form.pinCode}
               placeholder="6 digits"
-              onChange={e => setForm({ ...form, pinCode: e.target.value.replace(/\D/g, '') })} /></div>
+              onChange={e => {
+                const pinCode = e.target.value.replace(/\D/g, '')
+                setForm({ ...form, pinCode })
+                lookupPin(pinCode).then(f => { if (f) setForm(now => now.pinCode === pinCode && !now.city ? { ...now, city: f.city } : now) })
+              }} /></div>
           {doctors.length > 1 && (
             <div style={{ flex: '1 1 200px' }}><div style={label}>Came to see</div>
               <DoctorSelect doctors={doctors} value={underDoctor} onChange={v => { setUnderDoctor(v); setFee(emptyFee) }} allLabel="Choose the doctor" style={{ ...input, ...(noDoctor ? { borderColor: '#d64545' } : {}) }} />
@@ -1955,7 +1960,11 @@ function PatientAddress({ businessId, memberId }: { businessId: string; memberId
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
       <input style={{ ...input, flex: '1 1 260px' }} placeholder="Address" value={edit.address} maxLength={300} onChange={e => setEdit({ ...edit, address: e.target.value })} />
       <input style={{ ...input, flex: '1 1 120px' }} placeholder="City / town" value={edit.city} maxLength={80} onChange={e => setEdit({ ...edit, city: e.target.value })} />
-      <input style={{ ...input, flex: '0 1 100px' }} placeholder="PIN" inputMode="numeric" maxLength={6} value={edit.pin} onChange={e => setEdit({ ...edit, pin: e.target.value.replace(/\D/g, '') })} />
+      <input style={{ ...input, flex: '0 1 100px' }} placeholder="PIN" inputMode="numeric" maxLength={6} value={edit.pin} onChange={e => {
+        const pin = e.target.value.replace(/\D/g, '')
+        setEdit({ ...edit, pin })
+        lookupPin(pin).then(f => { if (f) setEdit(now => now && now.pin === pin && !now.city ? { ...now, city: f.city } : now) })
+      }} />
       <button style={btn(true)} onClick={async () => {
         setErr('')
         try { await setPatientAddress(businessId, memberId, edit.address, edit.city, edit.pin); setEdit(null); load() }
