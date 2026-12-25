@@ -61,6 +61,8 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
   }, [wait])
   const fail = (e: unknown) => setErr((e as Error).message)
   const aadhaarOk = aadhaarValid(aadhaar)
+  // Not said while the number is still being typed: once all 12 digits are in, or the box is left.
+  const [left, setLeft] = useState(false)
   const mobileOk = mobile === '' || /^[6-9][0-9]{9}$/.test(mobile)
 
   const sendOtp = async (resend: boolean) => {
@@ -128,9 +130,9 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
       {title}
       <label style={{ fontSize: 13, fontWeight: 700, color: BIZ.ink }}>Aadhaar number (12 digits)
         <input style={{ ...input, display: 'block', marginTop: 4, width: 240, letterSpacing: 2 }} type="password" inputMode="numeric" autoComplete="off" autoFocus
-          maxLength={12} value={aadhaar} onChange={e => setAadhaar(e.target.value.replace(/\D/g, ''))} aria-label="Aadhaar number" />
+          maxLength={12} value={aadhaar} onFocus={() => setLeft(false)} onBlur={() => setLeft(true)} onChange={e => setAadhaar(e.target.value.replace(/\D/g, ''))} aria-label="Aadhaar number" />
       </label>
-      {aadhaar.length > 0 && !aadhaarOk && <div style={{ fontSize: 13, color: '#b3261e' }}>Aadhaar Number is not valid</div>}
+      {aadhaar.length > 0 && (left || aadhaar.length === 12) && !aadhaarOk && <div style={{ fontSize: 13, color: '#b3261e' }}>Aadhaar Number is not valid</div>}
       <div style={{ fontSize: 12, color: BIZ.muted }}>An OTP is sent to the mobile linked with this Aadhaar. The number is not stored.</div>
       {errBox}
       <div style={{ display: 'flex', gap: 8 }}>

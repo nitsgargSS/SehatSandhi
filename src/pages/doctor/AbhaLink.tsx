@@ -49,6 +49,8 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
   const [addr, setAddr] = useState('')
   const [agreed, setAgreed] = useState(false)
   const [value, setValue] = useState(initialNumber ?? '')
+  // A wrong entry is not called wrong while still being typed: only once it is full length, or the box is left.
+  const [left, setLeft] = useState(false)
   const [foundBy, setFoundBy] = useState('')   // the mobile searched with, not to be asked for again
   const [txnId, setTxnId] = useState('')
   const [found, setFound] = useState<FoundAbha[]>([])
@@ -168,9 +170,9 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
       <label style={{ fontSize: 13, fontWeight: 700, color: BIZ.ink }}>{label}
         <input style={{ ...input, display: 'block', marginTop: 4, width: 260, letterSpacing: way === 'address' ? 0 : 1 }} inputMode={way === 'address' ? 'text' : 'numeric'} autoFocus autoComplete="off"
           type={way === 'aadhaar' ? 'password' : 'text'} value={way === 'abha-mobile' || way === 'abha-aadhaar' ? formatAbhaNumber(value) : value}
-          onChange={e => setValue(way === 'address' ? e.target.value.replace(/[^a-zA-Z0-9._@]/g, '').slice(0, 40) : e.target.value.replace(/[^\d-]/g, '').slice(0, way === 'aadhaar' ? 12 : way === 'find' ? 10 : 17))} aria-label={label} />
+          onChange={e => setValue(way === 'address' ? e.target.value.replace(/[^a-zA-Z0-9._@]/g, '').slice(0, 40) : e.target.value.replace(/[^\d-]/g, '').slice(0, way === 'aadhaar' ? 12 : way === 'find' ? 10 : 17))} aria-label={label} onFocus={() => setLeft(false)} onBlur={() => setLeft(true)} />
       </label>
-      {value && !valueOk && <div style={{ fontSize: 13, color: '#b3261e' }}>{way === 'address' ? 'An ABHA address looks like name@abdm' : way === 'aadhaar' ? 'Aadhaar Number is not valid' : way === 'find' ? 'Please enter a valid mobile number.' : 'ABHA number must have 14 digits'}</div>}
+      {value && !valueOk && (left || digits.length >= (way === 'aadhaar' ? 12 : way === 'find' ? 10 : way === 'address' ? 99 : 14)) && <div style={{ fontSize: 13, color: '#b3261e' }}>{way === 'address' ? 'An ABHA address looks like name@abdm' : way === 'aadhaar' ? 'Aadhaar Number is not valid' : way === 'find' ? 'Please enter a valid mobile number.' : 'ABHA number must have 14 digits'}</div>}
       <div style={{ fontSize: 12, color: BIZ.muted }}>{way === 'find' ? 'ABDM lists the ABHAs on this mobile, masked. No OTP is sent until you choose one.' : way === 'address' ? 'The address is sent to ABDM to see how this patient can be verified.' : 'The number is sent to ABDM to send the OTP. It is not stored.'}</div>
       {errBox}
       <div style={{ display: 'flex', gap: 8 }}>
