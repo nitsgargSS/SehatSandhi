@@ -92,10 +92,11 @@ export function summarise(p: Record<string, unknown>): AbhaProfile {
 
 // ── 2. Check the OTP and create (or find) the ABHA ──
 export async function enrolByAadhaar(d: Deps, a: { txnId: string; otp: string; mobile?: string }):
-  Promise<{ ok: true; txnId: string; isNew: boolean; profile: AbhaProfile; xToken: string } | Failure> {
+  Promise<{ ok: true; txnId: string; isNew: boolean; profile: AbhaProfile; xToken: string } | (Failure & { why?: string })> {
   if (!a.txnId) return { ok: false, status: 400, error: 'Start again: the OTP request is missing.' }
   if (!isOtp(a.otp)) return { ok: false, status: 400, error: 'Enter the 6-digit OTP' }
-  if (a.mobile && !isMobile(a.mobile)) return { ok: false, status: 400, error: 'Mobile number is not valid' }
+  if (!a.mobile) return { ok: false, status: 400, error: 'Enter the 10-digit mobile number for ABHA messages' }
+  if (!isMobile(a.mobile)) return { ok: false, status: 400, error: 'Mobile number is not valid' }
   const body = (mobile: string | undefined) => ({
     authData: { authMethods: ['otp'], otp: { txnId: a.txnId, otpValue: '', mobile } },
     consent: { code: CONSENT.code, version: CONSENT.version },
@@ -114,7 +115,11 @@ export async function enrolByAadhaar(d: Deps, a: { txnId: string; otp: string; m
   if (r.status === 200 && profile && typeof tokens?.token === 'string') {
     return { ok: true, txnId: typeof r.body.txnId === 'string' ? r.body.txnId : a.txnId, isNew: r.body.isNew === true, profile: summarise(profile), xToken: tokens.token }
   }
-  return fail(r.status, r.body, 'The OTP was not accepted')
+  // ABDM sometimes answers with one message per field instead of an error object. Show that, and keep it
+  // for the audit with every long number removed.
+  const fields = Object.entries(r.body ?? {}).filter(([k, v]) => k !== 'timestamp' && k !== 'message' && typeof v === 'string').map(([, v]) => v).join('. ')
+  const why = `${r.status} ${JSON.stringify(r.body ?? {}).replace(/\d{5,}/g, '#').slice(0, 300)}`
+  return { ...fail(r.status, r.body, fields.slice(0, 200) || 'The OTP was not accepted'), why }
 }
 
 // ── 3. ABHA address suggestions ──

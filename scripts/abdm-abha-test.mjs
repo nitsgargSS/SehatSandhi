@@ -36,14 +36,15 @@ ok('enrol: photo kept for the screen (VRFY), no token inside the profile', e.pro
 const enrolReq = SEEN.at(-1)
 ok('enrol: right path, consent code and version', enrolReq.path === '/abha/api/v3/enrollment/enrol/byAadhaar' && enrolReq.init.body.consent.code === 'abha-enrollment' && enrolReq.init.body.consent.version === '1.4')
 ok('enrol: the OTP is never sent in the clear', !JSON.stringify(enrolReq).includes(`"${OTP}"`) && enrolReq.init.body.authData.otp.otpValue.startsWith('ENC('))
+ok('enrol: a missing mobile is refused before any call', (await enrolByAadhaar(d, { txnId: 'T1', otp: OTP })).ok === false)
 ok('enrol: a short OTP is refused before any call', (await enrolByAadhaar(d, { txnId: 'T1', otp: '12' })).ok === false)
 // existing ABHA
 d = mk(() => ({ status: 200, body: { txnId: 'T2', isNew: false, tokens: { token: 'X' }, ABHAProfile: profile } }))
-e = await enrolByAadhaar(d, { txnId: 'T1', otp: OTP })
+e = await enrolByAadhaar(d, { txnId: 'T1', otp: OTP, mobile: '9876543210' })
 ok('enrol: an Aadhaar that already has an ABHA is reported as not new', e.ok && e.isNew === false)
 // wrong OTP
 d = mk(() => ({ status: 422, body: { error: { code: 'ABDM-1', message: 'Invalid OTP value' } } }))
-e = await enrolByAadhaar(d, { txnId: 'T1', otp: OTP })
+e = await enrolByAadhaar(d, { txnId: 'T1', otp: OTP, mobile: '9876543210' })
 ok('enrol: a wrong OTP shows ABDM\'s message', !e.ok && e.status === 422 && e.error === 'Invalid OTP value')
 // mobile plain vs encrypted
 let calls = 0

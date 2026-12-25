@@ -63,7 +63,7 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
   const aadhaarOk = aadhaarValid(aadhaar)
   // Not said while the number is still being typed: once all 12 digits are in, or the box is left.
   const [left, setLeft] = useState(false)
-  const mobileOk = mobile === '' || /^[6-9][0-9]{9}$/.test(mobile)
+  const mobileOk = /^[6-9][0-9]{9}$/.test(mobile)   // ABDM refuses to create without one
 
   const sendOtp = async (resend: boolean) => {
     setBusy(true); setErr('')
@@ -150,12 +150,12 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
         <input style={{ ...input, display: 'block', marginTop: 4, width: 160, letterSpacing: 3 }} inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={6}
           value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} aria-label="OTP" />
       </label>
-      <label style={{ fontSize: 13, fontWeight: 700, color: BIZ.ink }}>Mobile for ABHA messages <span style={{ fontWeight: 400, color: BIZ.muted }}>(optional)</span>
+      <label style={{ fontSize: 13, fontWeight: 700, color: BIZ.ink }}>Mobile for ABHA messages <span style={{ fontWeight: 400, color: BIZ.muted }}>(required)</span>
         <input style={{ ...input, display: 'block', marginTop: 4, width: 200 }} inputMode="numeric" maxLength={10} placeholder={patientPhone ? `e.g. ${patientPhone}` : '10 digits'}
           value={mobile} onChange={e => setMobile(e.target.value.replace(/\D/g, ''))} aria-label="Mobile number" />
       </label>
-      <div style={{ fontSize: 12, color: BIZ.muted }}>{patientPhone ? 'Filled in from the patient\'s record. Clear it' : 'Leave it empty'} to use the mobile linked with the Aadhaar. If it differs from the Aadhaar-linked mobile, one more OTP is needed.</div>
-      {!mobileOk && <div style={{ fontSize: 13, color: '#b3261e' }}>Mobile number is not valid</div>}
+      <div style={{ fontSize: 12, color: BIZ.muted }}>{patientPhone ? 'Filled in from the patient\'s record; change it if they want another. ' : ''}If it differs from the Aadhaar-linked mobile, one more OTP is needed.</div>
+      {mobile.length === 10 && !mobileOk && <div style={{ fontSize: 13, color: '#b3261e' }}>Mobile number is not valid</div>}
       {errBox}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <button disabled={otp.length !== 6 || !mobileOk || busy} style={primary(otp.length !== 6 || !mobileOk || busy)} onClick={verify}>{busy ? 'Checking…' : 'Verify OTP'}</button>

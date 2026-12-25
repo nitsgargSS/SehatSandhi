@@ -182,7 +182,7 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
     }
     case 'abha-enrol': {
       const r = await enrolByAadhaar(deps, { txnId: str('txnId'), otp: str('otp'), mobile: str('mobile') || undefined })
-      if (!r.ok) { await log('failed', { detail: `enrol ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
+      if (!r.ok) { await log('failed', { detail: `enrol ${r.why ?? r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
       // The user's ABDM token stays here; the browser gets the profile only.
       await db.from('abdm_flows').upsert({ txn_id: r.txnId, business_id: businessId, created_by: uid, x_token: r.xToken,
         abha_number: r.profile.abhaNumber, profile: r.profile, expires_at: new Date(Date.now() + 30 * 60_000).toISOString() })
