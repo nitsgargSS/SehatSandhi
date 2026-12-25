@@ -73,9 +73,10 @@ export function summarise(p: Record<string, unknown>): AbhaProfile {
   const dob = s('dob') || ((s('dayOfBirth') && s('monthOfBirth') && s('yearOfBirth')) ? `${s('dayOfBirth').padStart(2, '0')}-${s('monthOfBirth').padStart(2, '0')}-${s('yearOfBirth')}` : '')
   const addrs = Array.isArray(p.phrAddress) ? (p.phrAddress as unknown[]).filter((x): x is string => typeof x === 'string') : []
   if (!addrs.length && s('preferredAbhaAddress')) addrs.push(s('preferredAbhaAddress'))
+  if (!addrs.length && s('abhaAddress')) addrs.push(s('abhaAddress'))
   return {
     abhaNumber: formatAbhaNumber(s('ABHANumber') || s('healthIdNumber') || s('abhaNumber')),
-    name: [first, mid, last].filter(Boolean).join(' ') || s('name'),
+    name: [first, mid, last].filter(Boolean).join(' ') || s('name') || s('fullName'),
     firstName: first, middleName: mid, lastName: last,
     gender: s('gender'), dob, mobile: s('mobile'),
     stateName: s('stateName'), districtName: s('districtName'),
@@ -199,9 +200,11 @@ export async function loginVerify(d: Deps, a: { scope: string[]; txnId: string; 
   })
   // A 200 can still carry a failed or expired OTP: read authResult.
   const failed = typeof r.body.authResult === 'string' && r.body.authResult.toLowerCase() !== 'success'
-  if (r.status === 200 && !failed && typeof r.body.token === 'string') {
+  // Number and Aadhaar logins answer with `token`; ABHA-address logins with `tokens.token`.
+  const token = (r.body.tokens as { token?: unknown } | undefined)?.token ?? r.body.token
+  if (r.status === 200 && !failed && typeof token === 'string') {
     const accounts = Array.isArray(r.body.accounts) ? (r.body.accounts as Record<string, unknown>[]).map(x => ({ abhaNumber: String(x.ABHANumber ?? ''), name: String(x.name ?? '') })) : []
-    return { ok: true, xToken: r.body.token, accounts }
+    return { ok: true, xToken: token, accounts }
   }
   if (failed) return { ok: false, status: 422, error: reason(r.body, 'Invalid OTP. Please enter a valid OTP.') }
   return fail(r.status, r.body, 'Invalid OTP. Please enter a valid OTP.')
@@ -250,10 +253,16 @@ export async function getProfile(d: Deps, xToken: string, viaAddress = false): P
 export interface RawDeps { raw(path: string, init: { headers: Record<string, string> }): Promise<{ status: number; contentType: string; base64: string; size: number }> }
 export async function getCard(d: RawDeps, a: { xToken: string; download: boolean }):
   Promise<{ ok: true; contentType: string; base64: string } | Failure> {
-  const r = await d.raw(a.download ? '/abha/api/v3/profile/account/download-abha-card' : '/abha/api/v3/profile/account/abha-card',
-    { headers: { 'X-token': `Bearer ${a.xToken}` } })
-  const isFile = /^(image\/|application\/pdf|application\/octet-stream)/i.test(r.contentType)
-  if ((r.status === 200 || r.status === 202) && r.size > 0 && isFile) return { ok: true, contentType: r.contentType.split(';')[0], base64: r.base64 }
+  const headers = { 'X-token': `Bearer ${a.xToken}` }
+  const isFile = (t: string) => /^(image\/|application\/pdf|application\/octet-stream)/i.test(t)
+  const good = (x: { status: number; contentType: string; size: number }) => (x.status === 200 || x.status === 202) && x.size > 0 && isFile(x.contentType)
+  let r = await d.raw(a.download ? '/abha/api/v3/profile/account/download-abha-card' : '/abha/api/v3/profile/account/abha-card', { headers })
+  // A token from an ABHA-address login is only good for the PHR card.
+  if (!good(r)) {
+    const phr = await d.raw('/abha/api/v3/phr/web/login/profile/abha/phr-card', { headers })
+    if (good(phr)) r = phr
+  }
+  if (good(r)) return { ok: true, contentType: r.contentType.split(';')[0], base64: r.base64 }
   // An error comes back as JSON: show ABDM's own message.
   let msg = 'The ABHA card is not available'
   try { const j = JSON.parse(atob(r.base64)) as Record<string, unknown>; msg = reason(j, msg) } catch { /* not JSON: keep the generic message */ }

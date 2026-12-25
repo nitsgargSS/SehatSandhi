@@ -160,5 +160,11 @@ cm = await createMobileVerify(mk(() => ({ status: 400, body: { error: { code: 'A
 ok('communication mobile: a wrong OTP shows ABDM\'s message and does not pass', !cm.ok && cm.error === 'Invalid OTP')
 cd = await getCard(raw({ status: 202, contentType: 'image/png', base64: 'iVBORw0KGgo=', size: 8 }), { xToken: 'XTOK', download: false })
 ok('card: ABDM answering 202 with an image is accepted (CARE requires 202)', cd.ok && cd.contentType === 'image/png')
+// The reply shapes on ABDM's ABHA-address login pages: tokens.token, fullName, abhaAddress.
+const av = await loginVerify(mk(() => ({ status: 200, body: { message: 'OTP verified successfully', authResult: 'success', users: [{ abhaAddress: 'ravi.k7@sbx' }], tokens: { token: 'NESTED', expiresIn: 1800 } } })), { scope: ['abha-address-login', 'aadhaar-verify'], txnId: 'T', otp: '123456', path: verifyPath('address-aadhaar') })
+ok('address verify: the token under tokens.token is read', av.ok && av.xToken === 'NESTED')
+const ap = await getProfile(mk(() => ({ status: 200, body: { abhaNumber: '91111122223333', abhaAddress: 'ravi.k7@sbx', fullName: 'Ravi Kumar', pinCode: '135003' } })), 'NESTED', true)
+ok('address profile: fullName and abhaAddress are read', ap.ok && ap.profile.name === 'Ravi Kumar' && ap.profile.addresses[0] === 'ravi.k7@sbx' && ap.profile.pinCode === '135003')
+
 console.log(bad ? `\n${bad} FAILED` : '\nAll good.')
 process.exit(bad ? 1 : 0)
