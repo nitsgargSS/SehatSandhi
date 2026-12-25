@@ -239,12 +239,11 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
       {errBox}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <button disabled={otp.length !== 6 || busy} style={primary(otp.length !== 6 || busy)} onClick={verify}>{busy ? 'Checking…' : 'Verify OTP'}</button>
-        {resends >= MAX_RESENDS && wait === 0
-          ? <span style={{ fontSize: 12.5, color: '#b3261e' }}>Maximum OTP resend attempts reached. Please try again after 30 mins</span>
-          : <button disabled={wait > 0 || busy} style={{ ...ghost, opacity: wait > 0 || busy ? .55 : 1 }} onClick={() => start(true)}>{wait > 0 ? `Resend OTP in ${wait}s` : 'Resend OTP'}</button>}
-        <span style={{ fontSize: 12, color: BIZ.muted }}>Resends used: {resends} of {MAX_RESENDS}</span>
+        {(resends < MAX_RESENDS || wait > 0) && <button disabled={wait > 0 || busy} style={{ ...ghost, opacity: wait > 0 || busy ? .55 : 1 }} onClick={() => start(true)}>{wait > 0 ? `Resend OTP in ${wait}s` : 'Resend OTP'}</button>}
         <button style={ghost} onClick={onCancel}>Cancel</button>
       </div>
+      <div style={{ fontSize: 12, color: BIZ.muted }}>Resends used: {resends} of {MAX_RESENDS}</div>
+      {resends >= MAX_RESENDS && wait === 0 && <div style={{ fontSize: 12.5, color: '#b3261e' }}>Maximum OTP resend attempts reached. Please try again after 30 mins</div>}
     </div>
   )
 
