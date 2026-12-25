@@ -39,12 +39,16 @@ export default function AbhaConsentPanel({ businessId, beneficiaryName, onReady 
         <span><b>I agree</b> to the terms above. (Recorded with who confirmed it, and when.)</span>
       </label>
       <div style={{ fontSize: 13, fontWeight: 700, color: BIZ.ink }}>I hereby declare that:</div>
-      {DECLARATIONS.map((d, i) => (
-        <label key={i} style={row}>
-          <input type="checkbox" checked={boxes[i]} onChange={e => setBoxes(b => b.map((x, j) => (j === i ? e.target.checked : x)))} style={{ marginTop: 3 }} />
-          <span>{d.text}{i === 1 && boxes[1] && <b style={{ color: '#b3261e' }}> Creating with another document is not available here. Untick this to continue with Aadhaar.</b>}</span>
-        </label>
-      ))}
+      {DECLARATIONS.map((d, i) => {
+        // The second one is NHA's wording for an ABHA made without Aadhaar, which is not offered here: shown, not selectable.
+        const notHere = i === 1
+        return (
+          <label key={i} style={notHere ? { ...row, color: BIZ.muted, cursor: 'default' } : row}>
+            <input type="checkbox" disabled={notHere} checked={boxes[i]} onChange={e => setBoxes(b => b.map((x, j) => (j === i ? e.target.checked : x)))} style={{ marginTop: 3 }} />
+            <span>{notHere && <b style={{ display: 'block' }}>Not needed. Only for an ABHA without Aadhaar, so it cannot be ticked.</b>}{d.text}</span>
+          </label>
+        )
+      })}
       <label style={{ ...row, marginLeft: 22 }}>
         <input type="checkbox" checked={worker} onChange={e => setWorker(e.target.checked)} style={{ marginTop: 3 }} />
         <span>I, <b>{who || 'the staff member logged in'}</b>, confirm that I have duly informed and explained the beneficiary of the contents of consent for aforementioned purposes.</span>
