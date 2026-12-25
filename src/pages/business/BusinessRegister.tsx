@@ -28,6 +28,7 @@ import { markPasswordChanged } from '../../lib/passwordState'
 import EmailAndPassword, { EmailPasswordState } from './EmailAndPassword'
 import PhoneVerify, { phoneKey } from './PhoneVerify'
 import PractitionerPicker from './PractitionerPicker'
+import OwnerDoctorCard from './OwnerDoctorCard'
 import { usePricing, monthlyAppliesTo, commissionFor, localMonthlyTotal, termLabel } from '../../hooks/usePricing'
 import { useTaxSettings, localTax, isValidGstin, GST_STATE_NAMES } from '../../hooks/useTaxSettings'
 import { track } from '../../lib/analytics'
@@ -165,6 +166,12 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
   // saveRegistration below links them either way.
   const [practitioners, setPractitioners] = useState<DraftPractitioner[]>([])
   const [ownerIsDoctor, setOwnerIsDoctor] = useState(false)
+  // A name typed as "Dr. …" ticks the box for them, until they touch it themselves.
+  const ownerBoxTouched = useRef(false)
+  useEffect(() => {
+    if (ownerBoxTouched.current || !vertical || !hasPractitioners(vertical) || mode === 'doctor') return
+    setOwnerIsDoctor(/^\s*dr\b/i.test(form.owner_name ?? ''))
+  }, [form.owner_name, vertical, mode])
   // Email verified by code, then a password of their own (26 Sep 2026).
   const [signIn, setSignIn] = useState<EmailPasswordState>({ verifiedEmail: null, password: '', confirm: '' })
   const [passwordSaved, setPasswordSaved] = useState(false)
@@ -498,7 +505,7 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
                     : vertical === 'lab' && !LAB_KIND_FOR[form.category ?? '']
                     ? 'Choose what kind of lab this is — Pathology, Diagnostic centre, or both.'
                     : ownerIsDoctor && !practitioners.some(d => d.is_owner)
-                      ? 'Find the owner as a doctor and press Add doctor — or untick "The owner is a doctor".'
+                      ? 'Choose your speciality and enter your registration number under "The owner is a doctor" — or untick it.'
                       : 'Please enter your council registration number.')
         : 'Please complete this step.')
       return
@@ -1224,13 +1231,26 @@ export default function BusinessRegister({ mode = 'business' }: { mode?: Registe
                             <label style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer' }}>
                               <input type="checkbox" checked={ownerIsDoctor}
                                 onChange={e => {
+                                  ownerBoxTouched.current = true
                                   setOwnerIsDoctor(e.target.checked)
                                   if (!e.target.checked) setPractitioners(list => list.filter(d => !d.is_owner))
                                 }}
                                 style={{ width: 18, height: 18, accentColor: BIZ.green, cursor: 'pointer' }} />
                               <span style={{ fontSize: 14.5, fontWeight: 700, color: BIZ.ink }}>The owner is a doctor who sees patients here</span>
                             </label>
-                            {ownerIsDoctor ? (
+                            {ownerIsDoctor && form.owner_name?.trim() ? (
+                              <OwnerDoctorCard
+                                name={form.owner_name}
+                                phone={form.phone ?? ''}
+                                email={form.email ?? ''}
+                                suggestedSpeciality={guessSpeciality(form.business_name ?? '') || undefined}
+                                value={practitioners.find(d => d.is_owner)}
+                                onChange={d => setPractitioners(list => {
+                                  const rest = list.filter(x => !x.is_owner)
+                                  return d ? [{ ...d, is_owner: true }, ...rest] : rest
+                                })}
+                              />
+                            ) : ownerIsDoctor ? (
                               <div style={{ marginTop: 12 }}>
                                 <PractitionerPicker
                                   single
