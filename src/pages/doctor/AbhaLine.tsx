@@ -3,7 +3,7 @@ import { BIZ } from '../business/shared'
 import { abdmEnabled, setAbha, formatAbhaNumber, abhaPatientProfile, abhaUpdateContact, type AbhaDetailFields } from '../../lib/abdmApi'
 import AbhaCreate from './AbhaCreate'
 import AbhaLink from './AbhaLink'
-import AbhaDetails, { AbhaPhoto } from './AbhaDetails'
+import AbhaDetails, { AbhaPhoto, addressLine } from './AbhaDetails'
 import { useAbhaConfirmed } from './useAbhaConfirmed'
 import type { PatientSummary } from '../../lib/patientsApi'
 
@@ -48,7 +48,7 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved, addre
     if (!contact) return
     setBusy(true); setErr('')
     try {
-      await abhaUpdateContact(businessId, memberId, contact)
+      await abhaUpdateContact(businessId, memberId, { mobile: contact.mobile, email: contact.email, current: contact.current ?? null })
       setKept(await abhaPatientProfile(businessId, memberId))
       setContact(null); onSaved()
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
@@ -60,7 +60,7 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved, addre
   if (creating) return <AbhaCreate onLinked={onSaved} initialAadhaar={newAadhaar} businessId={businessId} memberId={memberId} patientName={summary.full_name} patientPhone={(summary as { phone?: string | null }).phone ?? null}
     onDone={() => { setCreating(false); onSaved() }} onCancel={() => setCreating(false)} />
 
-  // VRFY_ABHA_306: what ABDM leaves editable is edited here, as one set. Name, birth date and gender are not in it.
+  // VRFY_ABHA_306 / 0386: current address, mobile and email are edited here. What ABDM sent is shown as it is.
   const contactBlock = !kept ? address : contact ? (
     <div style={{ marginTop: 8, padding: 12, borderRadius: 10, background: '#f6faf8', border: `1px solid ${BIZ.border}`, display: 'grid', gap: 8, maxWidth: 620 }}>
       <AbhaDetails value={contact} onChange={setContact} />
@@ -72,11 +72,16 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved, addre
     </div>
   ) : (
     <div style={{ fontSize: 13, color: BIZ.muted, marginTop: 3 }}>
-      {[kept.address, kept.city, kept.district, kept.state, kept.pin_code].filter(Boolean).join(', ') || <span style={{ color: BIZ.mutedWarm }}>No address</span>}
+      <span style={{ display: 'block' }}>
+        <b style={{ color: BIZ.ink }}>Current address:</b>{' '}
+        {addressLine(kept.current ?? { ...kept, pinCode: kept.pin_code }) || <span style={{ color: BIZ.mutedWarm }}>No address</span>}
+        {!kept.current && kept.address && ' (same as ABHA)'}
+      </span>
+      {kept.current && <span style={{ display: 'block' }}><b>Address from ABHA:</b> {addressLine({ ...kept, pinCode: kept.pin_code }) || 'none'}</span>}
       {(kept.mobile || kept.email) && <span style={{ display: 'block' }}>{[kept.mobile, kept.email].filter(Boolean).join(' · ')}</span>}
       <button style={link} onClick={() => { setErr(''); setContact({ address: kept.address ?? '', city: kept.city ?? '', district: kept.district ?? '',
-        state: kept.state ?? '', pinCode: kept.pin_code ?? '', mobile: kept.mobile ?? '', email: kept.email ?? '' }) }}>
-        Edit address, mobile and email
+        state: kept.state ?? '', pinCode: kept.pin_code ?? '', mobile: kept.mobile ?? '', email: kept.email ?? '', current: kept.current ?? null }) }}>
+        Edit current address, mobile and email
       </button>
     </div>
   )

@@ -49,7 +49,12 @@ async function gateway<T>(body: Record<string, unknown>): Promise<T> {
   return data as T
 }
 
-export interface AbhaDetailFields { address: string; pinCode: string; email: string; mobile: string; state: string; district: string; city: string }
+export interface CurrentAddress { address: string; city: string; district: string; state: string; pinCode: string }
+export interface AbhaDetailFields {
+  address: string; pinCode: string; email: string; mobile: string; state: string; district: string; city: string
+  /** Set when the patient now lives elsewhere; absent or null means the ABHA address (0386). */
+  current?: CurrentAddress | null
+}
 export interface AbhaProfile {
   photo?: string; address?: string; pinCode?: string; email?: string; city?: string
   abhaNumber: string; name: string; firstName: string; middleName: string; lastName: string
@@ -63,16 +68,27 @@ export const abhaSuggest = (businessId: string, txnId: string) =>
   gateway<{ ok: true; addresses: string[] }>({ action: 'abha-suggest', businessId, txnId })
 export const abhaClaim = (businessId: string, txnId: string, abhaAddress: string, memberId: string) =>
   gateway<{ ok: true; abhaNumber: string; address: string }>({ action: 'abha-claim', businessId, txnId, abhaAddress, memberId })
-export const abhaSave = (businessId: string, txnId: string, memberId: string, details?: AbhaDetailFields) =>
-  gateway<{ ok: true; abha_number: string; abha_address: string | null }>({ action: 'abha-save', businessId, txnId, memberId, details })
+export async function abhaSave(businessId: string, txnId: string, memberId: string, details?: AbhaDetailFields) {
+  // 0386: `details` holds the address as ABDM sent it; a different current address is kept beside it, for this clinic.
+  const { current, ...fromAbha } = details ?? ({} as AbhaDetailFields)
+  if (current) checkCurrent(current)
+  const r = await gateway<{ ok: true; abha_number: string; abha_address: string | null }>(
+    { action: 'abha-save', businessId, txnId, memberId, details: details ? fromAbha : undefined })
+  if (current) await abhaUpdateContact(businessId, memberId, { current })
+  return r
+}
+const checkCurrent = (c: CurrentAddress) => {
+  if (!c.address.trim()) throw new Error('Type the current address, or tick "same as the ABHA address".')
+  if (c.pinCode.trim() && !/^[1-9]\d{5}$/.test(c.pinCode.trim())) throw new Error('A PIN code has 6 digits.')
+}
 /** What was kept from the ABHA for this patient at this clinic (0381). */
-export async function abhaPatientProfile(businessId: string, memberId: string): Promise<(Partial<AbhaDetailFields> & { photo?: string | null; pin_code?: string | null }) | null> {
+export async function abhaPatientProfile(businessId: string, memberId: string): Promise<(Partial<AbhaDetailFields> & { photo?: string | null; pin_code?: string | null; current?: CurrentAddress | null }) | null> {
   const { data } = await supabase.rpc('sehat_abdm_patient_profile', { p_business: businessId, p_member: memberId })
   return data ?? null
 }
 
-/** The contact details ABDM leaves editable, corrected on the record (0385). */
-export async function abhaUpdateContact(businessId: string, memberId: string, details: AbhaDetailFields) {
+/** Mobile, email and this clinic's current address (null: same as the ABHA one). The ABDM address is not changed (0386). */
+export async function abhaUpdateContact(businessId: string, memberId: string, details: { mobile?: string; email?: string; current?: CurrentAddress | null }) {
   const { error } = await supabase.rpc('sehat_abdm_update_contact', { p_business: businessId, p_member: memberId, p_details: details })
   if (error) throw new Error(error.message)
 }
