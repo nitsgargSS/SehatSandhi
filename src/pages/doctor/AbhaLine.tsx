@@ -86,13 +86,13 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
     <div style={{ marginTop: 8, padding: 12, borderRadius: 10, background: '#f6faf8', border: `1px solid ${BIZ.border}`, display: 'grid', gap: 8, maxWidth: 520 }}>
       <div style={{ fontSize: 13, fontWeight: 700, color: BIZ.ink }}>ABHA — from the patient's ABHA card or app</div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <input style={{ ...input, flex: '1 1 190px', ...(confirmed ? { background: '#eef0ef', color: BIZ.muted, cursor: 'not-allowed' } : {}) }} placeholder="ABHA number, 14 digits" inputMode="numeric" autoFocus={!confirmed} disabled={confirmed}
-          value={edit.number} onChange={e => setEdit({ ...edit, number: formatAbhaNumber(e.target.value) })} aria-label="ABHA number" />
+        {!confirmed && <input style={{ ...input, flex: '1 1 190px' }} placeholder="ABHA number, 14 digits" inputMode="numeric" autoFocus
+          value={edit.number} onChange={e => setEdit({ ...edit, number: formatAbhaNumber(e.target.value) })} aria-label="ABHA number" />}
         <input style={{ ...input, flex: '1 1 190px' }} placeholder="ABHA address, e.g. ravi.kumar@abdm"
           value={edit.address} onChange={e => setEdit({ ...edit, address: e.target.value.replace(/\s/g, '').toLowerCase() })} aria-label="ABHA address" />
       </div>
       <div style={{ fontSize: 12, color: BIZ.muted }}>
-        {confirmed ? 'ABDM confirmed this ABHA number, so it cannot be changed. A changed address shows as not verified until confirmed again.'
+        {confirmed ? `ABHA number ${edit.number} is confirmed by ABDM. Only the address can be changed; it then shows as not verified until confirmed again.`
           : 'Either one is enough. Typed in, it shows as not verified until the patient confirms it with ABDM.'}
       </div>
       {err && <div style={{ fontSize: 13, color: '#b3261e' }}>{err}</div>}

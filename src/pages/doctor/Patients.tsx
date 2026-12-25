@@ -4584,11 +4584,10 @@ function PatientDetailsEditor({ businessId, memberId, summary, onSaved }: {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
-  // 0383: what ABDM confirmed is greyed out, not refused after typing.
+  // 0383: what ABDM confirmed is not offered for editing at all (a blank may still be filled).
   const locked = useAbhaConfirmed(memberId, summary.abha_verified_at)
   const lockGender = locked && !!summary.gender
   const lockDob = locked && !!summary.date_of_birth
-  const off = (is: boolean): React.CSSProperties => (is ? { background: '#eef0ef', color: BIZ.muted, cursor: 'not-allowed' } : {})
 
   const start = () => {
     setF({
@@ -4621,7 +4620,7 @@ function PatientDetailsEditor({ businessId, memberId, summary, onSaved }: {
   if (!open) return (
     <div style={{ marginTop: 4, fontSize: 12.5 }}>
       <button onClick={start} style={{ color: '#0f6b4a', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline', padding: 0, fontSize: 12.5 }}>
-        Edit name, age, gender or other name
+        {locked ? (lockGender && lockDob ? 'Edit other name' : 'Edit other details') : 'Edit name, age, gender or other name'}
       </button>
       {msg && <span style={{ marginLeft: 8, color: BIZ.green }}>{msg}</span>}
     </div>
@@ -4629,19 +4628,19 @@ function PatientDetailsEditor({ businessId, memberId, summary, onSaved }: {
   return (
     <div style={{ marginTop: 8, padding: 12, borderRadius: 10, background: '#f6faf8', border: `1px solid ${BIZ.border}`, display: 'grid', gap: 8 }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <input style={{ ...input, flex: '2 1 220px', ...off(locked) }} placeholder="Full name" value={f.name} maxLength={80} disabled={locked} onChange={e => setF({ ...f, name: e.target.value })} aria-label="Full name" />
+        {!locked && <input style={{ ...input, flex: '2 1 220px' }} placeholder="Full name" value={f.name} maxLength={80} onChange={e => setF({ ...f, name: e.target.value })} aria-label="Full name" />}
         <input style={{ ...input, flex: '2 1 200px' }} placeholder="Also known as (maiden name)" value={f.aka} maxLength={80} onChange={e => setF({ ...f, aka: e.target.value })} aria-label="Also known as" />
-        <select style={{ ...input, flex: '0 1 120px', ...off(lockGender) }} disabled={lockGender} value={f.gender} onChange={e => setF({ ...f, gender: e.target.value })} aria-label="Gender">
+        {!lockGender && <select style={{ ...input, flex: '0 1 120px' }} value={f.gender} onChange={e => setF({ ...f, gender: e.target.value })} aria-label="Gender">
           <option value="">Gender</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option>
-        </select>
+        </select>}
       </div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <input style={{ ...input, flex: '0 1 90px', ...off(lockDob) }} placeholder="Age" inputMode="numeric" value={f.age} disabled={!!f.dob || lockDob}
+      {!lockDob && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <input style={{ ...input, flex: '0 1 90px' }} placeholder="Age" inputMode="numeric" value={f.age} disabled={!!f.dob}
           onChange={e => setF({ ...f, age: e.target.value.replace(/\D/g, '').slice(0, 3) })} aria-label="Age in years" />
         <span style={{ fontSize: 12, color: BIZ.muted }}>or date of birth</span>
-        <input type="date" style={{ ...input, flex: '0 1 160px', ...off(lockDob) }} disabled={lockDob} value={f.dob} onChange={e => setF({ ...f, dob: e.target.value })} aria-label="Date of birth" />
-      </div>
-      {locked && <div style={{ fontSize: 12, color: BIZ.muted }}>Name, date of birth and gender are confirmed by ABDM (ABHA) and cannot be changed. "Also known as" can.</div>}
+        <input type="date" style={{ ...input, flex: '0 1 160px' }} value={f.dob} onChange={e => setF({ ...f, dob: e.target.value })} aria-label="Date of birth" />
+      </div>}
+      {locked && <div style={{ fontSize: 12, color: BIZ.muted }}>Name, date of birth and gender are confirmed by ABDM (ABHA) and cannot be changed.</div>}
       {err && <div style={{ fontSize: 13, color: '#b3261e' }}>{err}</div>}
       <div style={{ display: 'flex', gap: 8 }}>
         <button style={btn(true)} disabled={busy || f.name.trim().length < 2} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
