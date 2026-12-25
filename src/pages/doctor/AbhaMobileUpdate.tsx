@@ -29,7 +29,7 @@ export default function AbhaMobileUpdate({ businessId, txnId, memberId, abhaMobi
 
   const send = async () => {
     setBusy(true); setErr('')
-    try { const r = await abhaMobileOtp(businessId, txnId, mine); setMobileTxn(r.mobileTxnId); setMsg(r.message); setOtp(''); setPhase('otp') }
+    try { const r = await abhaMobileOtp(businessId, txnId, mine, memberId); setMobileTxn(r.mobileTxnId); setMsg(r.message); setOtp(''); setPhase('otp') }
     catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   const verify = async () => {

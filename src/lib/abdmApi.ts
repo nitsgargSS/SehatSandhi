@@ -133,8 +133,8 @@ export const abhaAddrSearch = (businessId: string, value: string) =>
   gateway<{ ok: true; address: string; ways: ('mobile' | 'aadhaar')[]; others: number }>({ action: 'abha-addr-search', businessId, value })
 
 // ── Update the mobile on the ABHA ──
-export const abhaMobileOtp = (businessId: string, txnId: string, mobile: string) =>
-  gateway<{ ok: true; mobileTxnId: string; message: string }>({ action: 'abha-mobile-otp', businessId, txnId, mobile })
+export const abhaMobileOtp = (businessId: string, txnId: string, mobile: string, memberId?: string) =>
+  gateway<{ ok: true; mobileTxnId: string; message: string }>({ action: 'abha-mobile-otp', businessId, txnId, mobile, memberId })
 export const abhaMobileVerify = (businessId: string, txnId: string, mobileTxnId: string, otp: string) =>
   gateway<{ ok: true }>({ action: 'abha-mobile-verify', businessId, txnId, mobileTxnId, otp })
 

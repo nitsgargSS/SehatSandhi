@@ -37,6 +37,7 @@
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { caller } from '../_shared/caller.ts'
 import { checkSession, abdmPublicKey, abhaCall, abhaCallRaw, gatewayCall, gatewayRequest, linkFacility, abdmJwks, jwksSource, config, isConfigured } from '../_shared/abdm/client.ts'
+import { otpWaitMinutes, type OtpSeries } from '../_shared/abdm/otpLimit.ts'
 import { parseShare, buildOnShare, verifyJwt, type Jwk } from '../_shared/abdm/share.ts'
 import { encryptForAbdm } from '../_shared/abdm/crypto.ts'
 import {
@@ -146,6 +147,17 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
   await db.from('abdm_flows').delete().lt('expires_at', new Date().toISOString())
 
   const memberId = str('memberId') || null
+  // Per patient: an OTP and two resends, then 30 minutes. At the desk before a patient exists, only the staff limit applies.
+  const patientLocked = async (series: OtpSeries): Promise<Response | null> => {
+    if (!memberId) return null
+    const { data } = await db.from('abdm_abha_events').select('kind, detail, created_at')
+      .eq('business_id', businessId).eq('patient_member_id', memberId)
+      .in('kind', ['otp_requested', 'abha_created', 'abha_existing', 'linked'])
+      .gte('created_at', new Date(Date.now() - 60 * 60_000).toISOString())
+      .order('created_at', { ascending: false }).limit(20)
+    const mins = otpWaitMinutes(data ?? [], series, Date.now())
+    return mins ? json({ error: `Maximum OTP resend attempts reached for this patient. Please try again after ${mins} min${mins === 1 ? '' : 's'}.` }, 429) : null
+  }
   switch (body.action) {
     case 'abha-otp': {
       // The terms must have been shown and accepted (CRT_ABHA_102): the screen says which version it showed.
@@ -155,6 +167,8 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
       const since = new Date(Date.now() - 10 * 60_000).toISOString()
       const { count } = await db.from('abdm_abha_events').select('id', { count: 'exact', head: true }).eq('created_by', uid).eq('kind', 'otp_requested').gte('created_at', since)
       if ((count ?? 0) >= 6) return json({ error: 'Too many OTP requests. Try again in 10 minutes.' }, 429)
+      const locked = await patientLocked('main')
+      if (locked) return locked
       await log('consent', { consent_code: CONSENT.code, consent_version: CONSENT.version, patient_member_id: memberId, detail: 'terms; declarations 1,3,4,5; staff and beneficiary confirmations' })
       const r = await requestAadhaarOtp(deps, str('aadhaar'))
       if (!r.ok) { await log('failed', { detail: `otp_request ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
@@ -178,9 +192,11 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
         const since = new Date(Date.now() - 10 * 60_000).toISOString()
         const { count } = await db.from('abdm_abha_events').select('id', { count: 'exact', head: true }).eq('created_by', uid).eq('kind', 'otp_requested').gte('created_at', since)
         if ((count ?? 0) >= 6) return json({ error: 'Too many OTP requests. Try again in 10 minutes.' }, 429)
+        const locked = await patientLocked('mobile')
+        if (locked) return locked
         const r = await updateMobileSendOtp(deps, { xToken: f.x_token as string, mobile: str('mobile') })
         if (!r.ok) { await log('failed', { detail: `mobile_otp ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
-        await log('otp_requested', { detail: 'update mobile' })
+        await log('otp_requested', { patient_member_id: memberId, detail: 'update mobile' })
         return json({ ok: true, mobileTxnId: r.txnId, message: r.message })
       }
       const v = await updateMobileVerify(deps, { xToken: f.x_token as string, txnId: str('mobileTxnId'), otp: str('otp') })
@@ -200,6 +216,8 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
       const since = new Date(Date.now() - 10 * 60_000).toISOString()
       const { count } = await db.from('abdm_abha_events').select('id', { count: 'exact', head: true }).eq('created_by', uid).eq('kind', 'otp_requested').gte('created_at', since)
       if ((count ?? 0) >= 6) return json({ error: 'Too many OTP requests. Try again in 10 minutes.' }, 429)
+      const locked = await patientLocked('main')
+      if (locked) return locked
       if (usesAadhaar(mode)) await log('consent', { consent_code: CONSENT.code, consent_version: CONSENT.version, patient_member_id: memberId, detail: 'terms; declarations 1,3,4,5; staff and beneficiary confirmations' })
       const r = await loginRequestOtp(deps, { mode, value: str('value'), domain: config().cmId === 'sbx' ? 'sbx' : 'abdm' })
       if (!r.ok) { await log('failed', { detail: `login_otp ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
@@ -214,6 +232,8 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
       const since = new Date(Date.now() - 10 * 60_000).toISOString()
       const { count } = await db.from('abdm_abha_events').select('id', { count: 'exact', head: true }).eq('created_by', uid).eq('kind', 'otp_requested').gte('created_at', since)
       if ((count ?? 0) >= 6) return json({ error: 'Too many OTP requests. Try again in 10 minutes.' }, 429)
+      const locked = await patientLocked('main')
+      if (locked) return locked
       const r = await findAbhaSendOtp(deps, { txnId: str('txnId'), index: Number(body.index) })
       if (!r.ok) { await log('failed', { detail: `find_otp ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
       await log('otp_requested', { patient_member_id: memberId, detail: 'verify:find' })
@@ -277,6 +297,8 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
         const since = new Date(Date.now() - 10 * 60_000).toISOString()
         const { count } = await db.from('abdm_abha_events').select('id', { count: 'exact', head: true }).eq('created_by', uid).eq('kind', 'otp_requested').gte('created_at', since)
         if ((count ?? 0) >= 6) return json({ error: 'Too many OTP requests. Try again in 10 minutes.' }, 429)
+        const locked = await patientLocked('mobile')
+        if (locked) return locked
         const r = await createMobileSendOtp(deps, { txnId: str('txnId'), mobile: str('mobile') })
         if (!r.ok) { await log('failed', { detail: `cmobile_otp ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
         await log('otp_requested', { patient_member_id: memberId, detail: 'communication mobile' })
