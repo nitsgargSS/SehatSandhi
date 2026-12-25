@@ -169,7 +169,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
           onChange={e => setValue(way === 'address' ? e.target.value.replace(/[^a-zA-Z0-9._@]/g, '').slice(0, 40) : e.target.value.replace(/[^\d-]/g, '').slice(0, way === 'aadhaar' ? 12 : way === 'find' ? 10 : 17))} aria-label={label} />
       </label>
       {value && !valueOk && <div style={{ fontSize: 13, color: '#b3261e' }}>{way === 'address' ? 'An ABHA address looks like name@abdm' : way === 'aadhaar' ? 'Aadhaar Number is not valid' : way === 'find' ? 'Please enter a valid mobile number.' : 'ABHA number must have 14 digits'}</div>}
-      <div style={{ fontSize: 12, color: BIZ.muted }}>{way === 'find' ? 'ABDM lists the ABHAs on this mobile, masked. No OTP is sent until you choose one.' : 'The number is sent to ABDM to send the OTP. It is not stored.'}</div>
+      <div style={{ fontSize: 12, color: BIZ.muted }}>{way === 'find' ? 'ABDM lists the ABHAs on this mobile, masked. No OTP is sent until you choose one.' : way === 'address' ? 'The address is sent to ABDM to see how this patient can be verified.' : 'The number is sent to ABDM to send the OTP. It is not stored.'}</div>
       {errBox}
       <div style={{ display: 'flex', gap: 8 }}>
         <button disabled={!valueOk || busy} style={primary(!valueOk || busy)} onClick={() => (way === 'address' ? searchAddr() : start(false))}>{busy ? 'Working…' : way === 'find' ? 'Find ABHA' : way === 'address' ? 'Check address' : 'Send OTP'}</button>
