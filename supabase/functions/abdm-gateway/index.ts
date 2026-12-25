@@ -226,6 +226,7 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
     }
     case 'abha-find': {
       const r = await findAbhaByMobile(deps, str('mobile'))
+      if (!r.ok && r.why) await log('failed', { patient_member_id: memberId, detail: `find_mobile ${r.why}` })
       return r.ok ? json({ ok: true, txnId: r.txnId, found: r.found }) : json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502)
     }
     case 'abha-find-otp': {

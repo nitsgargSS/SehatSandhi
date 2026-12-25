@@ -214,7 +214,7 @@ export const FIND_VERIFY_SCOPE = ['abha-login', 'mobile-verify']
 
 export interface FoundAbha { index: number; abhaNumber: string; name: string; gender: string; kycVerified: boolean }
 /** Every ABHA linked to a mobile number: masked, to be chosen from before any OTP is sent (VRFY_ABHA_302). */
-export async function findAbhaByMobile(d: Deps, mobile: string): Promise<{ ok: true; txnId: string; found: FoundAbha[] } | Failure> {
+export async function findAbhaByMobile(d: Deps, mobile: string): Promise<{ ok: true; txnId: string; found: FoundAbha[] } | (Failure & { why?: string })> {
   if (!isMobile(mobile)) return { ok: false, status: 400, error: 'Please enter a valid mobile number.' }
   const r = await d.call('/abha/api/v3/profile/account/abha/search', { method: 'POST', body: { scope: ['search-abha'], mobile: await d.encrypt(mobile) } })
   const body = (Array.isArray(r.body) ? (r.body as unknown[])[0] : r.body) as Record<string, unknown>
@@ -224,8 +224,10 @@ export async function findAbhaByMobile(d: Deps, mobile: string): Promise<{ ok: t
       index: Number(x.index), abhaNumber: String(x.ABHANumber ?? ''), name: String(x.name ?? ''), gender: String(x.gender ?? ''), kycVerified: String(x.kycVerified) === 'true',
     })) }
   }
-  if (r.status === 404) return { ok: false, status: 404, error: 'ABHA details not found. We did not find any ABHA number linked to this mobile number. Please use an ABHA-linked mobile number.' }
-  return fail(r.status, body ?? {}, 'The search failed')
+  // What ABDM said, kept for the audit: codes and words only, every long number removed.
+  const why = `${r.status} ${JSON.stringify(body ?? {}).replace(/\d{5,}/g, '#').slice(0, 300)}`
+  if (r.status === 404) return { ok: false, status: 404, why, error: 'ABHA details not found. We did not find any ABHA number linked to this mobile number. Please use an ABHA-linked mobile number.' }
+  return { ...fail(r.status, body ?? {}, 'The search failed'), why }
 }
 /** The OTP goes only after a profile has been chosen, to the mobile linked with THAT profile (VRFY_ABHA_304). */
 export async function findAbhaSendOtp(d: Deps, a: { txnId: string; index: number }): Promise<{ ok: true; txnId: string; message: string } | Failure> {
