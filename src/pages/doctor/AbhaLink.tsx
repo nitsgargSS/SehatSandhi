@@ -1,3 +1,4 @@
+import { aadhaarValid } from '../../lib/aadhaar'
 import { useEffect, useRef, useState } from 'react'
 import { BIZ } from '../business/shared'
 import { ABHA_CONSENT } from '../../lib/abhaConsent'
@@ -71,7 +72,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
 
   const needsTerms = way === 'abha-aadhaar' || way === 'aadhaar'
   const digits = value.replace(/\D/g, '')
-  const valueOk = way === 'address' ? /^[a-z0-9][a-z0-9._]{2,31}(@(abdm|sbx))?$/i.test(value.trim()) : way === 'aadhaar' ? digits.length === 12 : way === 'find' ? /^[6-9][0-9]{9}$/.test(digits) : digits.length === 14
+  const valueOk = way === 'address' ? /^[a-z0-9][a-z0-9._]{2,31}(@(abdm|sbx))?$/i.test(value.trim()) : way === 'aadhaar' ? aadhaarValid(digits) : way === 'find' ? /^[6-9][0-9]{9}$/.test(digits) : digits.length === 14
   const label = way === 'address' ? 'ABHA address (for example name@abdm)' : way === 'aadhaar' ? 'Aadhaar number (12 digits)' : way === 'find' ? 'Patient\'s mobile number (10 digits)' : 'ABHA number (14 digits)'
   const bad = (e: unknown) => setErr((e as Error).message)
   const modeNow = (): VerifyMode => (way === 'address' ? addrMode! : modeOf(way)!)

@@ -1,3 +1,4 @@
+import { aadhaarValid } from '../../lib/aadhaar'
 import { useEffect, useRef, useState } from 'react'
 import { BIZ } from '../business/shared'
 import { ABHA_CONSENT } from '../../lib/abhaConsent'
@@ -59,7 +60,7 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
     return () => window.clearTimeout(timer.current)
   }, [wait])
   const fail = (e: unknown) => setErr((e as Error).message)
-  const aadhaarOk = /^[0-9]{12}$/.test(aadhaar)
+  const aadhaarOk = aadhaarValid(aadhaar)
   const mobileOk = mobile === '' || /^[6-9][0-9]{9}$/.test(mobile)
 
   const sendOtp = async (resend: boolean) => {
