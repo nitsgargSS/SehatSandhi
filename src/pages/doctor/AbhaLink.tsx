@@ -150,7 +150,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
         <button style={ghost} onClick={onCancel}>Cancel</button>
       </div>
       {/* At the desk, with no record yet: offered only before a search, never beside an ABHA that was found. */}
-      {!memberId && onCreate && <div><button style={ghost} onClick={() => onCreate()}>The patient has no ABHA: create one with Aadhaar</button></div>}
+      {!memberId && onCreate && <div><button style={{ ...ghost, border: `2px solid ${BIZ.green}`, color: BIZ.green, fontWeight: 700 }} onClick={() => onCreate()}>+ Create a new ABHA with Aadhaar</button></div>}
     </div>
   )
 
