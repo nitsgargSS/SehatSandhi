@@ -969,7 +969,7 @@ function PatientRecord({ memberId, businessId, practitionerId, doctorId, focusVi
             </div>
             <OtherNumbers businessId={businessId} memberId={memberId} />
             <PatientDetailsEditor businessId={businessId} memberId={memberId} summary={summary} onSaved={reload} />
-            <PatientAddress businessId={businessId} memberId={memberId} />
+            <PatientAddress key={String(summary.abha_verified_at)} businessId={businessId} memberId={memberId} />
             <AbhaLine businessId={businessId} memberId={memberId} summary={summary} onSaved={reload} />
             <div style={{ fontSize: 12.5, color: BIZ.mutedWarm, marginTop: 3 }}>
               {summary.visits_here} visit{summary.visits_here === 1 ? '' : 's'} here

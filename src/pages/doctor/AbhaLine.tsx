@@ -72,7 +72,7 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
       {kept && (
         <span style={{ flexBasis: '100%', display: 'flex', gap: 10, alignItems: 'flex-start' }}>
           <AbhaPhoto photo={kept.photo} />
-          <span>{[kept.address, kept.city, kept.district, kept.state, kept.pin_code].filter(Boolean).join(', ')}
+          <span>{kept.address && <span style={{ fontWeight: 700 }}>Address entered with the ABHA: </span>}{[kept.address, kept.city, kept.district, kept.state, kept.pin_code].filter(Boolean).join(', ')}
             {(kept.mobile || kept.email) && <span style={{ display: 'block' }}>{[kept.mobile, kept.email].filter(Boolean).join(' · ')}</span>}</span>
         </span>
       )}
