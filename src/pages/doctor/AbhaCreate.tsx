@@ -21,12 +21,14 @@ const MAX_RESENDS = 2, RESEND_WAIT = 60
 
 type Step = 'terms' | 'aadhaar' | 'otp' | 'profile' | 'address' | 'done'
 
-export default function AbhaCreate({ businessId, memberId, patientName, patientPhone, onDone, onCancel, initialAadhaar, onVerified }: {
+export default function AbhaCreate({ businessId, memberId, patientName, patientPhone, onDone, onCancel, initialAadhaar, onVerified, onLinked }: {
   businessId: string; memberId: string; patientName: string; patientPhone?: string | null; onDone: () => void; onCancel: () => void
   /** Carried over from an Aadhaar login that found no ABHA: never asked for twice (NHA VRFY_ABHA_403). */
   initialAadhaar?: string
   /** Registration desk: there is no patient yet. The created ABHA goes back to be matched or registered. */
   onVerified?: (r: { txnId: string; profile: AbhaProfile; linkedTo: null }) => void
+  /** Saved: the record behind can refresh without closing this panel. */
+  onLinked?: () => void
 }) {
   const [step, setStep] = useState<Step>('terms')
   const [agreed, setAgreed] = useState(false)
@@ -101,7 +103,7 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
       onVerified({ txnId, profile: { ...profile, mobile: known, addresses: claimedNow ? [claimedNow, ...profile.addresses] : profile.addresses }, linkedTo: null }); return
     }
     setBusy(true); setErr('')
-    try { const r = await abhaSave(businessId, txnId, memberId, details ?? undefined); setSaved({ number: r.abha_number, address: r.abha_address }); setStep('done') }
+    try { const r = await abhaSave(businessId, txnId, memberId, details ?? undefined); setSaved({ number: r.abha_number, address: r.abha_address }); setStep('done'); onLinked?.() }
     catch (e) { fail(e) } finally { setBusy(false) }
   }
 

@@ -32,11 +32,13 @@ const WAYS: { id: Way; label: string; hint: string }[] = [
 ]
 const modeOf = (w: Way): VerifyMode | null => w === 'abha-mobile' ? 'abha-number-mobile' : w === 'abha-aadhaar' ? 'abha-number-aadhaar' : w === 'aadhaar' ? 'aadhaar' : null
 
-export default function AbhaLink({ businessId, memberId, patientName, initialNumber, onDone, onCancel, onVerified, onCreate }: {
+export default function AbhaLink({ businessId, memberId, patientName, initialNumber, onDone, onCancel, onVerified, onCreate, onLinked }: {
   businessId: string; memberId: string; patientName: string; initialNumber?: string | null; onDone: () => void; onCancel: () => void
   /** Registration mode: there is no patient yet. Called with what ABDM confirmed, instead of linking it here. */
   /** Offered when ABDM finds no ABHA (by mobile or Aadhaar): create one instead. Aadhaar, if just typed, is carried over. */
   onCreate?: (aadhaar?: string) => void
+  /** Saved: the record behind can refresh without closing this panel. */
+  onLinked?: () => void
   onVerified?: (r: { txnId: string; profile: AbhaProfile; linkedTo: { memberId: string; name: string } | null }) => void
 }) {
   const [step, setStep] = useState<Step>('way')
@@ -115,7 +117,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
   }
   const link = async () => {
     setBusy(true); setErr('')
-    try { const r = await abhaSave(businessId, txnId, memberId, details ?? undefined); setSaved({ number: r.abha_number, address: r.abha_address }); setStep('done') }
+    try { const r = await abhaSave(businessId, txnId, memberId, details ?? undefined); setSaved({ number: r.abha_number, address: r.abha_address }); setStep('done'); onLinked?.() }
     catch (e) { bad(e) } finally { setBusy(false) }
   }
   const title = <div style={{ fontSize: 14, fontWeight: 800, color: BIZ.ink }}>{patientName ? `Verify the ABHA of ${patientName} with an OTP` : 'Verify the patient\'s ABHA with an OTP'}</div>

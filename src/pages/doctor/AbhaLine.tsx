@@ -40,10 +40,10 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved }: {
   }
   const digits = edit ? edit.number.replace(/\D/g, '').length : 0
   // 0358: the patient's own ABHA, created with their Aadhaar OTP.
-  if (linking) return <AbhaLink businessId={businessId} memberId={memberId} patientName={summary.full_name} initialNumber={summary.abha_number}
+  if (linking) return <AbhaLink businessId={businessId} memberId={memberId} patientName={summary.full_name} initialNumber={summary.abha_number} onLinked={onSaved}
     onDone={() => { setLinking(false); onSaved() }} onCancel={() => setLinking(false)}
     onCreate={(a) => { setNewAadhaar(a ?? ''); setLinking(false); setCreating(true) }} />
-  if (creating) return <AbhaCreate initialAadhaar={newAadhaar} businessId={businessId} memberId={memberId} patientName={summary.full_name} patientPhone={(summary as { phone?: string | null }).phone ?? null}
+  if (creating) return <AbhaCreate onLinked={onSaved} initialAadhaar={newAadhaar} businessId={businessId} memberId={memberId} patientName={summary.full_name} patientPhone={(summary as { phone?: string | null }).phone ?? null}
     onDone={() => { setCreating(false); onSaved() }} onCancel={() => setCreating(false)} />
 
   if (!edit) return (
