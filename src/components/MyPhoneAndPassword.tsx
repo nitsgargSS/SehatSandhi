@@ -118,9 +118,9 @@ export function SetPasswordByCode() {
 
   return (
     <div className="card shadow-sm">
-      <h3 className="font-bold text-navy-700 mb-1">Set a password with an emailed code</h3>
+      <h3 className="font-bold text-navy-700 mb-1">Change or set your password</h3>
       <p className="text-sm text-gray-500 mb-3">
-        For when you sign in with a code and have no password, or have forgotten it. We email you a code to prove it is you.
+        Change your password, or set one if you have only signed in with a code. We email you a code to prove it is you.
       </p>
       {msg && <p className="text-sm text-teal-700 mb-2">{msg}</p>}
       {step === 'idle' ? (

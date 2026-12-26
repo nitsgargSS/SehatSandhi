@@ -1224,8 +1224,8 @@ export default function DoctorDashboard() {
     ...(prescriber ? [
       { id: 'reports', label: 'Reports', icon: <TrendingUp className="w-4 h-4" /> },
     ] : []),
-    // Staff who are not doctors: their own number and password, last.
-    ...(myPractitionerId && !myDoctorId ? [
+    // Everyone without a "My practice" tab (staff, and an owner who is not a doctor): their password, last.
+    ...(!myDoctorId ? [
       { id: 'myaccount', label: 'My account', icon: <User className="w-4 h-4" /> },
     ] : []),
   ]
@@ -2010,9 +2010,9 @@ export default function DoctorDashboard() {
           </>
         )}
 
-        {tab === 'myaccount' && myPractitionerId && (
+        {tab === 'myaccount' && (
           <div className="grid md:grid-cols-2 gap-4">
-            <PractitionerPhoneCard practitionerId={myPractitionerId} />
+            {myPractitionerId && <PractitionerPhoneCard practitionerId={myPractitionerId} />}
             <SetPasswordByCode />
           </div>
         )}

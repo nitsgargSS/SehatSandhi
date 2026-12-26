@@ -82,7 +82,7 @@ export default function PasswordGate({ children, idle = 'business', loginPath = 
           <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-sm text-amber-800 flex items-center justify-between gap-3">
             <span>
               Your password expires in {state!.daysLeft} day{state!.daysLeft === 1 ? '' : 's'}.
-              Change it under Settings before it locks you out mid-clinic.
+              Change it under My account (doctors: My practice) before it locks you out mid-clinic.
             </span>
             <button onClick={() => setDismissed(true)}
               className="text-amber-700 font-semibold shrink-0">Dismiss</button>
