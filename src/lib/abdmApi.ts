@@ -1,3 +1,4 @@
+import type { Guardian } from '../../supabase/functions/_shared/abdm/guardian'
 import { supabase } from './supabase'
 
 // 0287: ABDM — the patient's ABHA, the clinic's HFR ID and each doctor's HPR ID.
@@ -60,20 +61,20 @@ export interface AbhaProfile {
   abhaNumber: string; name: string; firstName: string; middleName: string; lastName: string
   gender: string; dob: string; mobile: string; stateName: string; districtName: string; addresses: string[]
 }
-export const abhaSendOtp = (businessId: string, aadhaar: string, memberId: string, consentVersion: string) =>
-  gateway<{ ok: true; txnId: string; message: string }>({ action: 'abha-otp', businessId, aadhaar, memberId, consent: true, declarationsOk: true, consentVersion })
+export const abhaSendOtp = (businessId: string, aadhaar: string, memberId: string, consentVersion: string, guardian?: Guardian | null) =>
+  gateway<{ ok: true; txnId: string; message: string }>({ action: 'abha-otp', businessId, aadhaar, memberId, consent: true, declarationsOk: true, consentVersion, guardian })
 export const abhaEnrol = (businessId: string, txnId: string, otp: string, mobile: string, memberId: string) =>
   gateway<{ ok: true; txnId: string; isNew: boolean; profile: AbhaProfile }>({ action: 'abha-enrol', businessId, txnId, otp, mobile, memberId })
 export const abhaSuggest = (businessId: string, txnId: string) =>
   gateway<{ ok: true; addresses: string[] }>({ action: 'abha-suggest', businessId, txnId })
 export const abhaClaim = (businessId: string, txnId: string, abhaAddress: string, memberId: string) =>
   gateway<{ ok: true; abhaNumber: string; address: string }>({ action: 'abha-claim', businessId, txnId, abhaAddress, memberId })
-export async function abhaSave(businessId: string, txnId: string, memberId: string, details?: AbhaDetailFields) {
+export async function abhaSave(businessId: string, txnId: string, memberId: string, details?: AbhaDetailFields, guardian?: Guardian | null) {
   // 0386: `details` holds the address as ABDM sent it; a different current address is kept beside it, for this clinic.
   const { current, ...fromAbha } = details ?? ({} as AbhaDetailFields)
   if (current) checkCurrent(current)
   const r = await gateway<{ ok: true; abha_number: string; abha_address: string | null }>(
-    { action: 'abha-save', businessId, txnId, memberId, details: details ? fromAbha : undefined })
+    { action: 'abha-save', businessId, txnId, memberId, details: details ? fromAbha : undefined, guardian })
   if (current) await abhaUpdateContact(businessId, memberId, { current })
   return r
 }
@@ -96,8 +97,8 @@ export async function abhaUpdateContact(businessId: string, memberId: string, de
 // ── Verifying an EXISTING ABHA (login by ABHA number / Aadhaar, or find by mobile) ──
 export type VerifyMode = 'abha-number-mobile' | 'abha-number-aadhaar' | 'aadhaar' | 'address-mobile' | 'address-aadhaar'
 export interface FoundAbha { index: number; abhaNumber: string; name: string; gender: string; kycVerified: boolean }
-export const abhaLoginOtp = (businessId: string, mode: VerifyMode, value: string, memberId: string, consentVersion?: string) =>
-  gateway<{ ok: true; txnId: string; message: string }>({ action: 'abha-login-otp', businessId, mode, value, memberId, ...(consentVersion ? { consent: true, declarationsOk: true, consentVersion } : {}) })
+export const abhaLoginOtp = (businessId: string, mode: VerifyMode, value: string, memberId: string, consentVersion?: string, guardian?: Guardian | null) =>
+  gateway<{ ok: true; txnId: string; message: string }>({ action: 'abha-login-otp', businessId, mode, value, memberId, ...(consentVersion ? { consent: true, declarationsOk: true, consentVersion, guardian } : {}) })
 export const abhaLoginVerify = (businessId: string, mode: VerifyMode, txnId: string, otp: string, memberId: string) =>
   gateway<{ ok: true; txnId: string; profile: AbhaProfile; linkedTo: { memberId: string; name: string } | null }>({ action: 'abha-login-verify', businessId, mode, txnId, otp, memberId })
 export const abhaFind = (businessId: string, mobile: string) =>

@@ -4,6 +4,8 @@ import { BIZ } from '../business/shared'
 import { ABHA_CONSENT } from '../../lib/abhaConsent'
 import AbhaCardView from './AbhaCardView'
 import AbhaConsentPanel from './AbhaConsentPanel'
+import { GuardianConfirm } from './Guardian'
+import { isUnder18, type Guardian } from '../../../supabase/functions/_shared/abdm/guardian'
 import AbhaCompare from './AbhaCompare'
 import AbhaDetails, { AbhaPhoto, detailsFrom } from './AbhaDetails'
 import AbhaMobileUpdate from './AbhaMobileUpdate'
@@ -33,14 +35,16 @@ const WAYS: { id: Way; label: string; hint: string }[] = [
 ]
 const modeOf = (w: Way): VerifyMode | null => w === 'abha-mobile' ? 'abha-number-mobile' : w === 'abha-aadhaar' ? 'abha-number-aadhaar' : w === 'aadhaar' ? 'aadhaar' : null
 
-export default function AbhaLink({ businessId, memberId, patientName, initialNumber, onDone, onCancel, onVerified, onCreate, onLinked }: {
+export default function AbhaLink({ businessId, memberId, patientName, initialNumber, onDone, onCancel, onVerified, onCreate, onLinked, patientMinor }: {
+  /** The record already says under 18. */
+  patientMinor?: boolean
   businessId: string; memberId: string; patientName: string; initialNumber?: string | null; onDone: () => void; onCancel: () => void
   /** Registration mode: there is no patient yet. Called with what ABDM confirmed, instead of linking it here. */
   /** Offered when ABDM finds no ABHA (by mobile or Aadhaar): create one instead. Aadhaar, if just typed, is carried over. */
   onCreate?: (aadhaar?: string) => void
   /** Saved: the record behind can refresh without closing this panel. */
   onLinked?: () => void
-  onVerified?: (r: { txnId: string; profile: AbhaProfile; linkedTo: { memberId: string; name: string } | null }) => void
+  onVerified?: (r: { txnId: string; profile: AbhaProfile; linkedTo: { memberId: string; name: string } | null; guardian?: Guardian | null }) => void
 }) {
   const [step, setStep] = useState<Step>('way')
   const [way, setWay] = useState<Way>(initialNumber ? 'abha-mobile' : 'abha-mobile')
@@ -48,6 +52,8 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
   const [addrMode, setAddrMode] = useState<VerifyMode | null>(null)
   const [addr, setAddr] = useState('')
   const [agreed, setAgreed] = useState(false)
+  const [guardian, setGuardian] = useState<Guardian | null>(null)
+  const [confirmed, setConfirmed] = useState<Guardian | null>(null)
   const [value, setValue] = useState(initialNumber ?? '')
   // A wrong entry is not called wrong while still being typed: only once it is full length, or the box is left.
   const [left, setLeft] = useState(false)
@@ -120,7 +126,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
   }
   const link = async () => {
     setBusy(true); setErr('')
-    try { const r = await abhaSave(businessId, txnId, memberId, details ?? undefined); setSaved({ number: r.abha_number, address: r.abha_address }); setStep('done'); onLinked?.() }
+    try { const r = await abhaSave(businessId, txnId, memberId, details ?? undefined, confirmed); setSaved({ number: r.abha_number, address: r.abha_address }); setStep('done'); onLinked?.() }
     catch (e) { bad(e) } finally { setBusy(false) }
   }
   const title = <div style={{ fontSize: 14, fontWeight: 800, color: BIZ.ink }}>{patientName ? `Verify the ABHA of ${patientName} with an OTP` : 'Verify the patient\'s ABHA with an OTP'}</div>
@@ -158,7 +164,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
     <div style={box}>
       {title}
       <div style={{ fontSize: 12.5, color: BIZ.muted }}>An OTP will go to the mobile linked with the patient's Aadhaar. The patient must read and agree to these terms first.</div>
-      <AbhaConsentPanel businessId={businessId} beneficiaryName={patientName} onReady={setAgreed} />
+      <AbhaConsentPanel businessId={businessId} beneficiaryName={patientName} minorOnRecord={patientMinor} onReady={setAgreed} onGuardian={setGuardian} />
       <div style={{ display: 'flex', gap: 8 }}>
         <button disabled={!agreed} style={primary(!agreed)} onClick={() => setStep('input')}>Continue</button>
         <button style={ghost} onClick={() => setStep('way')}>Back</button>
@@ -203,7 +209,7 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
           })}
         </div>
         {needTerms && (<>
-          <AbhaConsentPanel businessId={businessId} beneficiaryName={patientName} onReady={setAgreed} />
+          <AbhaConsentPanel businessId={businessId} beneficiaryName={patientName} minorOnRecord={patientMinor} onReady={setAgreed} onGuardian={setGuardian} />
         </>)}
         {errBox}
         <div style={{ display: 'flex', gap: 8 }}>
@@ -269,9 +275,10 @@ export default function AbhaLink({ businessId, memberId, patientName, initialNum
         : <div style={{ fontSize: 13, color: BIZ.muted }}>Linking sets {patientName}'s name, date of birth and gender to the ones above, from ABDM. They cannot be edited afterwards. Check this is the same person.</div>}
       {!linkedTo && details && <AbhaDetails value={details} onChange={setDetails} />}
       {errBox}
+      {!linkedTo && isUnder18(profile.dob) && <GuardianConfirm patient={profile.name} initial={guardian} onChange={setConfirmed} />}
       {!linkedTo && profile && <AbhaMobileUpdate businessId={businessId} txnId={txnId} memberId={memberId} abhaMobile={profile.mobile} />}
       <div style={{ display: 'flex', gap: 8 }}>
-        {!linkedTo && <button disabled={busy} style={primary(busy)} onClick={link}>{busy ? 'Linking…' : `Link to ${patientName}`}</button>}
+        {!linkedTo && <button disabled={busy || (isUnder18(profile.dob) && !confirmed)} style={primary(busy || (isUnder18(profile.dob) && !confirmed))} onClick={link}>{busy ? 'Linking…' : `Link to ${patientName}`}</button>}
         <button style={ghost} onClick={onCancel}>{linkedTo ? 'Close' : 'Cancel'}</button>
       </div>
     </div>

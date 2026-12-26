@@ -6,6 +6,8 @@ import AbhaLink from './AbhaLink'
 import AbhaCardView from './AbhaCardView'
 import AbhaCompare from './AbhaCompare'
 import AbhaCreate from './AbhaCreate'
+import { GuardianConfirm } from './Guardian'
+import { isUnder18, type Guardian } from '../../../supabase/functions/_shared/abdm/guardian'
 import AbhaDetails, { AbhaPhoto, detailsFrom } from './AbhaDetails'
 
 // 0359: register a patient from their ABHA. ABDM confirms who they are (OTP); then:
@@ -28,6 +30,8 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
   const [got, setGot] = useState<{ txnId: string; profile: AbhaProfile; linkedTo: { memberId: string; name: string } | null } | null>(null)
   const [match, setMatch] = useState<AbhaMatch | null>(null)
   const [mobile, setMobile] = useState('')
+  const [confirmed, setConfirmed] = useState<Guardian | null>(null)
+  const [asked, setAsked] = useState<Guardian | null>(null)   // who consented before the OTP, if asked then
   const [newForm, setNewForm] = useState(false)
   const [details, setDetails] = useState<AbhaDetailFields | null>(null)
   const [mrn, setMrn] = useState('')
@@ -37,7 +41,8 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
   const [err, setErr] = useState('')
   const [done, setDone] = useState<{ memberId: string; text: string } | null>(null)
 
-  const verified = async (r: { txnId: string; profile: AbhaProfile; linkedTo: { memberId: string; name: string } | null }) => {
+  const verified = async (r: { txnId: string; profile: AbhaProfile; linkedTo: { memberId: string; name: string } | null; guardian?: Guardian | null }) => {
+    setAsked(r.guardian ?? null); setConfirmed(null)
     setGot(r); setErr(''); setCreating(null); setDetails(detailsFrom(r.profile))
     const known = /^[6-9][0-9]{9}$/.test(r.profile.mobile) ? r.profile.mobile : ''
     setMobile(known); setMatchedMobile(known)
@@ -51,7 +56,7 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
   const linkTo = async (memberId: string, name: string) => {
     if (!got) return
     setBusy(true); setErr('')
-    try { await abhaSave(businessId, got.txnId, memberId, details ?? undefined); setDone({ memberId, text: `ABHA linked to ${name} and verified by ABDM ✓` }) }
+    try { await abhaSave(businessId, got.txnId, memberId, details ?? undefined, confirmed); setDone({ memberId, text: `ABHA linked to ${name} and verified by ABDM ✓` }) }
     catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   const registerNew = async () => {
@@ -66,7 +71,7 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
         if (again.exact || again.candidates.length) { setNewForm(false); return }
       }
       const id = await registerPatient(businessId, { phone: mobile, fullName: p.name, relation: 'self', gender: gender(p.gender) || undefined, dateOfBirth: isoDob(p.dob) })
-      await abhaSave(businessId, got.txnId, id, details ?? undefined)
+      await abhaSave(businessId, got.txnId, id, details ?? undefined, confirmed)
       setDone({ memberId: id, text: `${p.name} registered, with the ABHA linked and verified by ABDM ✓` })
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
@@ -97,6 +102,9 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
       </div>
     </>
   )
+  // Under 18: nothing is registered or linked until a parent or guardian agrees.
+  const needsGuardian = isUnder18(p.dob) && !confirmed
+  const guardianBox = isUnder18(p.dob) && <GuardianConfirm patient={p.name} initial={asked} onChange={setConfirmed} />
   const mrnBox = (
     <label style={{ fontSize: 12.5, color: BIZ.muted }}>Been here before? File number (MRD / UHID):
       <input style={{ ...input, marginLeft: 8, width: 130 }} maxLength={30} value={mrn} onChange={e => setMrn(e.target.value)} aria-label="File number" />
@@ -112,10 +120,11 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
       {header}
       <AbhaCompare memberId={existing.member_id} profile={p} />
       <AbhaCardView businessId={businessId} txnId={got.txnId} />
+      {!existing.verified && guardianBox}
       {errBox}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button style={primary(false)} onClick={() => onOpenPatient(existing.member_id)}>Open {existing.name}</button>
-        {!existing.verified && <button style={ghost} disabled={busy} onClick={() => linkTo(existing.member_id, existing.name)}>Mark their ABHA as verified</button>}
+        {!existing.verified && <button style={ghost} disabled={busy || needsGuardian} onClick={() => linkTo(existing.member_id, existing.name)}>Mark their ABHA as verified</button>}
         <button style={ghost} onClick={onCancel}>Close</button>
       </div>
     </div>
@@ -134,9 +143,10 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
       </label>
       {mrnBox}
       {details && <AbhaDetails value={details} onChange={setDetails} />}
+      {guardianBox}
       {errBox}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button disabled={!/^[6-9][0-9]{9}$/.test(mobile) || busy} style={primary(!/^[6-9][0-9]{9}$/.test(mobile) || busy)} onClick={registerNew}>{busy ? 'Registering…' : 'Register patient and link ABHA'}</button>
+        <button disabled={!/^[6-9][0-9]{9}$/.test(mobile) || busy || needsGuardian} style={primary(!/^[6-9][0-9]{9}$/.test(mobile) || busy || needsGuardian)} onClick={registerNew}>{busy ? 'Registering…' : 'Register patient and link ABHA'}</button>
         {match.candidates.length > 0 && <button style={ghost} onClick={() => setNewForm(false)}>Back to matches</button>}
         <button style={ghost} onClick={onCancel}>Cancel</button>
       </div>
@@ -155,11 +165,12 @@ export default function AbhaRegister({ businessId, onOpenPatient, onCancel }: {
               <b>{c.name}</b>{c.phone ? ` · ${c.phone}` : ''}{c.age_years != null ? ` · ${c.age_years}y` : ''}{c.gender ? ` · ${c.gender}` : ''}
               <div style={{ fontSize: 12, color: BIZ.muted }}>{[c.same_mrn ? 'same file number' : null, c.same_mobile ? 'same mobile' : null, c.same_dob ? 'same date of birth' : null, c.same_age ? 'similar age' : null].filter(Boolean).join(' · ')}</div>
             </div>
-            <button style={primary(busy)} disabled={busy} onClick={() => linkTo(c.member_id, c.name)}>Link to this patient</button>
+            <button style={primary(busy || needsGuardian)} disabled={busy || needsGuardian} onClick={() => linkTo(c.member_id, c.name)}>Link to this patient</button>
           </div>
         ))}
       </div>
       {details && <AbhaDetails value={details} onChange={setDetails} />}
+      {guardianBox}
       <div style={{ fontSize: 12.5, color: BIZ.muted }}>Linking sets the record's name, date of birth and gender to the ABHA's.</div>
       {mrnBox}
       <label style={{ fontSize: 12.5, color: BIZ.muted }}>Know their mobile? Type it to match by mobile too:

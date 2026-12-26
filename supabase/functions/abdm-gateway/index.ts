@@ -40,6 +40,7 @@ import { checkSession, abdmPublicKey, abhaCall, abhaCallRaw, gatewayCall, gatewa
 import { otpWaitMinutes, type OtpSeries } from '../_shared/abdm/otpLimit.ts'
 import { parseShare, buildOnShare, verifyJwt, type Jwk } from '../_shared/abdm/share.ts'
 import { encryptForAbdm } from '../_shared/abdm/crypto.ts'
+import { isUnder18, readGuardian } from '../_shared/abdm/guardian.ts'
 import {
   CONSENT, requestAadhaarOtp, enrolByAadhaar, suggestAddresses, claimAddress,
   loginRequestOtp, loginVerify, verifyScope, FIND_VERIFY_SCOPE, findAbhaByMobile, findAbhaSendOtp, getProfile, usesAadhaar, getCard, createMobileSendOtp, createMobileVerify, updateMobileSendOtp, updateMobileVerify, searchAddress, isAddressMode, verifyPath, type LoginMode, type Deps, type AbhaProfile } from '../_shared/abdm/abha.ts'
@@ -137,6 +138,11 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
 
   const db = who.asService
   const deps: Deps = { call: (path, init) => abhaCall(path, init), encrypt: async (plain) => encryptForAbdm(await abdmPublicKey(), plain) }
+  // For a child the record says who agreed for them.
+  const consentDetail = () => {
+    const g = readGuardian(body.guardian)
+    return `terms; declarations 1,3,4,5; staff and ${g ? `guardian confirmations (${g.relation}: ${g.name})` : 'beneficiary confirmations'}`
+  }
   const log = (kind: string, extra: Record<string, unknown> = {}) =>
     db.from('abdm_abha_events').insert({ business_id: businessId, kind, created_by: uid, ...extra }).then(() => undefined, () => undefined)
   // Steps after the first need the flow this person started, for this clinic, still within its 30 minutes.
@@ -174,7 +180,7 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
       if ((count ?? 0) >= 6) return json({ error: 'Too many OTP requests. Try again in 10 minutes.' }, 429)
       const locked = await patientLocked('main')
       if (locked) return locked
-      await log('consent', { consent_code: CONSENT.code, consent_version: CONSENT.version, patient_member_id: memberId, detail: 'terms; declarations 1,3,4,5; staff and beneficiary confirmations' })
+      await log('consent', { consent_code: CONSENT.code, consent_version: CONSENT.version, patient_member_id: memberId, detail: consentDetail() })
       const r = await requestAadhaarOtp(deps, str('aadhaar'))
       if (!r.ok) { await log('failed', { detail: `otp_request ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
       await log('otp_requested', { patient_member_id: memberId })
@@ -223,7 +229,7 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
       if ((count ?? 0) >= 6) return json({ error: 'Too many OTP requests. Try again in 10 minutes.' }, 429)
       const locked = await patientLocked('main')
       if (locked) return locked
-      if (usesAadhaar(mode)) await log('consent', { consent_code: CONSENT.code, consent_version: CONSENT.version, patient_member_id: memberId, detail: 'terms; declarations 1,3,4,5; staff and beneficiary confirmations' })
+      if (usesAadhaar(mode)) await log('consent', { consent_code: CONSENT.code, consent_version: CONSENT.version, patient_member_id: memberId, detail: consentDetail() })
       const r = await loginRequestOtp(deps, { mode, value: str('value'), domain: config().cmId === 'sbx' ? 'sbx' : 'abdm' })
       if (!r.ok) { await log('failed', { detail: `login_otp ${r.status}` }); return json({ error: r.error }, r.status >= 400 && r.status < 600 ? r.status : 502) }
       await log('otp_requested', { patient_member_id: memberId, detail: `verify:${mode}` })
@@ -331,6 +337,11 @@ async function abhaAction(who: any, body: Record<string, unknown>): Promise<Resp
       const f = await flow()
       if (!f) return json({ error: 'This ABHA session has ended. Start again.' }, 409)
       if (!memberId) return json({ error: 'memberId required' }, 400)
+      // Under 18 by ABDM's own date of birth: nothing is linked without a parent or guardian.
+      const child = isUnder18((f.profile as Partial<AbhaProfile> | null)?.dob)
+      const guardian = readGuardian(body.guardian)
+      if (child && !guardian) return json({ error: 'This patient is under 18. Add the parent or guardian and their agreement first.' }, 400)
+      if (child && guardian) await log('consent', { consent_code: CONSENT.code, consent_version: CONSENT.version, patient_member_id: memberId, detail: `guardian agreed to linking (${guardian.relation}: ${guardian.name})` })
       const { data, error } = await db.rpc('sehat_abdm_save_abha', { p_business: businessId, p_member: memberId, p_number: f.abha_number, p_address: f.abha_address ?? (Array.isArray(f.profile?.addresses) ? f.profile.addresses[0] ?? null : null), p_by: uid })
       if (error) return json({ error: error.message }, 409)
       // Name, date of birth, gender and photo are ABDM's, from the flow. The browser supplies only the editable fields.

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { BIZ } from '../business/shared'
 import { abdmEnabled, setAbha, formatAbhaNumber, abhaPatientProfile, abhaUpdateContact, type AbhaDetailFields } from '../../lib/abdmApi'
 import AbhaCreate from './AbhaCreate'
+import { isUnder18 } from '../../../supabase/functions/_shared/abdm/guardian'
 import AbhaLink from './AbhaLink'
 import AbhaDetails, { AbhaPhoto, addressLine } from './AbhaDetails'
 import { useAbhaConfirmed } from './useAbhaConfirmed'
@@ -54,10 +55,11 @@ export default function AbhaLine({ businessId, memberId, summary, onSaved, addre
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   // 0358: the patient's own ABHA, created with their Aadhaar OTP.
-  if (linking) return <AbhaLink businessId={businessId} memberId={memberId} patientName={summary.full_name} initialNumber={summary.abha_number} onLinked={onSaved}
+  const minor = summary.date_of_birth ? isUnder18(summary.date_of_birth) : summary.age_years != null && summary.age_years < 18
+  if (linking) return <AbhaLink patientMinor={minor} businessId={businessId} memberId={memberId} patientName={summary.full_name} initialNumber={summary.abha_number} onLinked={onSaved}
     onDone={() => { setLinking(false); onSaved() }} onCancel={() => setLinking(false)}
     onCreate={(a) => { setNewAadhaar(a ?? ''); setLinking(false); setCreating(true) }} />
-  if (creating) return <AbhaCreate onLinked={onSaved} initialAadhaar={newAadhaar} businessId={businessId} memberId={memberId} patientName={summary.full_name} patientPhone={(summary as { phone?: string | null }).phone ?? null}
+  if (creating) return <AbhaCreate patientMinor={minor} onLinked={onSaved} initialAadhaar={newAadhaar} businessId={businessId} memberId={memberId} patientName={summary.full_name} patientPhone={(summary as { phone?: string | null }).phone ?? null}
     onDone={() => { setCreating(false); onSaved() }} onCancel={() => setCreating(false)} />
 
   // VRFY_ABHA_306 / 0386: current address, mobile and email are edited here. What ABDM sent is shown as it is.

@@ -5,6 +5,8 @@ import { ABHA_CONSENT } from '../../lib/abhaConsent'
 import AbhaCardView from './AbhaCardView'
 import AbhaCommMobile from './AbhaCommMobile'
 import AbhaConsentPanel from './AbhaConsentPanel'
+import { GuardianConfirm } from './Guardian'
+import { isUnder18, type Guardian } from '../../../supabase/functions/_shared/abdm/guardian'
 import AbhaDetails, { AbhaPhoto, detailsFrom } from './AbhaDetails'
 import { abhaSendOtp, abhaEnrol, abhaSuggest, abhaClaim, abhaSave, type AbhaDetailFields, type AbhaProfile } from '../../lib/abdmApi'
 
@@ -22,17 +24,21 @@ const MAX_RESENDS = 2, RESEND_WAIT = 60
 
 type Step = 'terms' | 'aadhaar' | 'otp' | 'profile' | 'address' | 'done'
 
-export default function AbhaCreate({ businessId, memberId, patientName, patientPhone, onDone, onCancel, initialAadhaar, onVerified, onLinked }: {
+export default function AbhaCreate({ businessId, memberId, patientName, patientPhone, onDone, onCancel, initialAadhaar, onVerified, onLinked, patientMinor }: {
+  /** The record already says under 18. */
+  patientMinor?: boolean
   businessId: string; memberId: string; patientName: string; patientPhone?: string | null; onDone: () => void; onCancel: () => void
   /** Carried over from an Aadhaar login that found no ABHA: never asked for twice (NHA VRFY_ABHA_403). */
   initialAadhaar?: string
   /** Registration desk: there is no patient yet. The created ABHA goes back to be matched or registered. */
-  onVerified?: (r: { txnId: string; profile: AbhaProfile; linkedTo: null }) => void
+  onVerified?: (r: { txnId: string; profile: AbhaProfile; linkedTo: null; guardian?: Guardian | null }) => void
   /** Saved: the record behind can refresh without closing this panel. */
   onLinked?: () => void
 }) {
   const [step, setStep] = useState<Step>('terms')
   const [agreed, setAgreed] = useState(false)
+  const [guardian, setGuardian] = useState<Guardian | null>(null)     // gave consent before the OTP
+  const [confirmed, setConfirmed] = useState<Guardian | null>(null)   // agreed to the linking, once ABDM's date of birth is known
   const [aadhaar, setAadhaar] = useState(initialAadhaar ?? '')
   const [txnId, setTxnId] = useState('')
   const [message, setMessage] = useState('')
@@ -68,7 +74,7 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
   const sendOtp = async (resend: boolean) => {
     setBusy(true); setErr('')
     try {
-      const r = await abhaSendOtp(businessId, aadhaar, memberId, ABHA_CONSENT.version)
+      const r = await abhaSendOtp(businessId, aadhaar, memberId, ABHA_CONSENT.version, guardian)
       setTxnId(r.txnId); setMessage(r.message); setOtp(''); setWait(RESEND_WAIT)
       if (resend) setResends(n => n + 1)
       setStep('otp')
@@ -103,10 +109,10 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
     if (!memberId && onVerified && profile) {
       // The mobile typed for ABHA messages (verified, or the Aadhaar one) goes along, so registration does not ask for it again.
       const known = /^[6-9][0-9]{9}$/.test(mobile) ? mobile : profile.mobile
-      onVerified({ txnId, profile: { ...profile, mobile: known, addresses: claimedNow ? [claimedNow, ...profile.addresses] : profile.addresses }, linkedTo: null }); return
+      onVerified({ txnId, profile: { ...profile, mobile: known, addresses: claimedNow ? [claimedNow, ...profile.addresses] : profile.addresses }, linkedTo: null, guardian }); return
     }
     setBusy(true); setErr('')
-    try { const r = await abhaSave(businessId, txnId, memberId, details ?? undefined); setSaved({ number: r.abha_number, address: r.abha_address }); setStep('done'); onLinked?.() }
+    try { const r = await abhaSave(businessId, txnId, memberId, details ?? undefined, confirmed); setSaved({ number: r.abha_number, address: r.abha_address }); setStep('done'); onLinked?.() }
     catch (e) { fail(e) } finally { setBusy(false) }
   }
 
@@ -117,7 +123,7 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
     <div style={box}>
       {title}
       <div style={{ fontSize: 12.5, color: BIZ.muted }}>Ask the patient to read the terms. The patient must agree before an Aadhaar number is entered.</div>
-      <AbhaConsentPanel businessId={businessId} beneficiaryName={patientName} onReady={setAgreed} />
+      <AbhaConsentPanel businessId={businessId} beneficiaryName={patientName} minorOnRecord={patientMinor} onReady={setAgreed} onGuardian={setGuardian} />
       <div style={{ display: 'flex', gap: 8 }}>
         <button disabled={!agreed} style={primary(!agreed)} onClick={() => setStep('aadhaar')}>Continue</button>
         <button style={ghost} onClick={onCancel}>Cancel</button>
@@ -169,6 +175,9 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
     </div>
   )
 
+  // With no record yet, the desk registration screen asks instead.
+  const needsGuardian = !!memberId && isUnder18(profile?.dob) && !confirmed
+
   if (step === 'profile' && profile) return (
     <div style={box}>
       {title}
@@ -186,9 +195,10 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
       </div>
       {memberId && details && <AbhaDetails value={details} onChange={setDetails} />}
       {isNew && <AbhaCommMobile businessId={businessId} txnId={txnId} memberId={memberId} typedMobile={mobile} profileMobile={profile.mobile} aadhaarOtpMessage={message} onReady={setMobileReady} />}
+      {memberId && isUnder18(profile.dob) && <GuardianConfirm patient={profile.name} initial={guardian} onChange={setConfirmed} />}
       {errBox}
       <div style={{ display: 'flex', gap: 8 }}>
-        <button disabled={busy || (isNew && !mobileReady)} style={primary(busy || (isNew && !mobileReady))} onClick={toAddress}>{busy ? 'Working…' : !isNew && profile.addresses.length ? (memberId ? 'Link to patient' : 'Continue') : 'Choose ABHA address'}</button>
+        <button disabled={busy || (isNew && !mobileReady) || needsGuardian} style={primary(busy || (isNew && !mobileReady) || needsGuardian)} onClick={toAddress}>{busy ? 'Working…' : !isNew && profile.addresses.length ? (memberId ? 'Link to patient' : 'Continue') : 'Choose ABHA address'}</button>
         <button style={ghost} onClick={onCancel}>Cancel</button>
       </div>
     </div>

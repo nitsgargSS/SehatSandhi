@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { BIZ } from '../business/shared'
 import { ABHA_CONSENT_TEXT } from '../../lib/abhaConsent'
+import { GuardianFields } from './Guardian'
+import type { Guardian } from '../../../supabase/functions/_shared/abdm/guardian'
 
 // NHA CRT_ABHA_102: the terms word for word with an explicit "I agree", then five declarations
 // each with its own checkbox, then two confirmations that name the logged-in staff member and the
@@ -17,7 +19,15 @@ const DECLARATIONS: { text: string; required: boolean }[] = [
   { required: true, text: 'I consent to the anonymization and subsequent use of my health records for public health purposes.' },
 ]
 
-export default function AbhaConsentPanel({ businessId, beneficiaryName, onReady }: { businessId: string; beneficiaryName: string; onReady: (ready: boolean) => void }) {
+export default function AbhaConsentPanel({ businessId, beneficiaryName, minorOnRecord, onReady, onGuardian }: {
+  businessId: string; beneficiaryName: string; minorOnRecord?: boolean; onReady: (ready: boolean) => void; onGuardian: (g: Guardian | null) => void
+}) {
+  const [ticked, setTicked] = useState(false)
+  const [gName, setGName] = useState('')
+  const [gRelation, setGRelation] = useState('')
+  const minor = !!minorOnRecord || ticked
+  const guardianOk = gName.trim().length >= 2 && !!gRelation
+  useEffect(() => { onGuardian(minor && guardianOk ? { name: gName.trim(), relation: gRelation } : null) }, [minor, guardianOk, gName, gRelation, onGuardian])
   const [agreed, setAgreed] = useState(false)
   const [boxes, setBoxes] = useState<boolean[]>([true, false, true, true, true])
   const [worker, setWorker] = useState(false)
@@ -27,7 +37,7 @@ export default function AbhaConsentPanel({ businessId, beneficiaryName, onReady 
   // Registering with ABHA there is no patient record yet, so staff give the name here first.
   const [typed, setTyped] = useState('')
   const name = beneficiaryName || typed.trim()
-  const ready = agreed && boxes[0] && !boxes[1] && boxes[2] && boxes[3] && boxes[4] && worker && patient && !!name
+  const ready = agreed && boxes[0] && !boxes[1] && boxes[2] && boxes[3] && boxes[4] && worker && patient && !!name && (!minor || guardianOk)
   useEffect(() => { onReady(ready) }, [ready, onReady])
   const pt = name || 'the beneficiary'
   const row: React.CSSProperties = { display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, color: BIZ.ink, lineHeight: 1.5 }
@@ -61,8 +71,15 @@ export default function AbhaConsentPanel({ businessId, beneficiaryName, onReady 
         </label>
       )}
       <label style={{ ...row, marginLeft: 22 }}>
-        <input type="checkbox" checked={patient} disabled={!name} onChange={e => setPatient(e.target.checked)} style={{ marginTop: 3 }} />
-        <span>I, <b>{pt}</b>, have been explained about the consent as stated above and hereby provide my consent for the aforementioned purposes.</span>
+        <input type="checkbox" checked={minor} disabled={!!minorOnRecord} onChange={e => { setTicked(e.target.checked); setPatient(false) }} style={{ marginTop: 3 }} />
+        <span><b>The patient is under 18.</b> A parent or guardian consents for them.</span>
+      </label>
+      {minor && <div style={{ marginLeft: 22 }}><GuardianFields name={gName} relation={gRelation} onName={v => { setGName(v); setPatient(false) }} onRelation={v => { setGRelation(v); setPatient(false) }} /></div>}
+      <label style={{ ...row, marginLeft: 22 }}>
+        <input type="checkbox" checked={patient} disabled={!name || (minor && !guardianOk)} onChange={e => setPatient(e.target.checked)} style={{ marginTop: 3 }} />
+        {minor
+          ? <span>I, <b>{guardianOk ? gName.trim() : 'the parent or guardian'}</b>, the {gRelation ? gRelation.toLowerCase() : 'parent or guardian'} of <b>{pt}</b>, have been explained about the consent as stated above and hereby provide consent on their behalf for the aforementioned purposes.</span>
+          : <span>I, <b>{pt}</b>, have been explained about the consent as stated above and hereby provide my consent for the aforementioned purposes.</span>}
       </label>
     </div>
   )
