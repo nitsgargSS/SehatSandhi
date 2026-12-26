@@ -185,7 +185,7 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
         {profile.addresses.length > 0 && <div><b>ABHA address</b> {profile.addresses.join(', ')}</div>}
       </div>
       {memberId && details && <AbhaDetails value={details} onChange={setDetails} />}
-      {isNew && <AbhaCommMobile businessId={businessId} txnId={txnId} memberId={memberId} typedMobile={mobile} profileMobile={profile.mobile} onReady={setMobileReady} />}
+      {isNew && <AbhaCommMobile businessId={businessId} txnId={txnId} memberId={memberId} typedMobile={mobile} profileMobile={profile.mobile} aadhaarOtpMessage={message} onReady={setMobileReady} />}
       {errBox}
       <div style={{ display: 'flex', gap: 8 }}>
         <button disabled={busy || (isNew && !mobileReady)} style={primary(busy || (isNew && !mobileReady))} onClick={toAddress}>{busy ? 'Working…' : !isNew && profile.addresses.length ? (memberId ? 'Link to patient' : 'Continue') : 'Choose ABHA address'}</button>

@@ -9,12 +9,16 @@ import { abhaCMobileOtp, abhaCMobileVerify } from '../../lib/abdmApi'
 const primary = (off: boolean): React.CSSProperties => ({ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#0f6b4a', color: '#fff', fontWeight: 700, cursor: off ? 'default' : 'pointer', opacity: off ? .55 : 1, fontSize: 13 })
 const last = (s: string, n: number) => s.replace(/\D/g, '').slice(-n)
 
-export default function AbhaCommMobile({ businessId, txnId, memberId, typedMobile, profileMobile, onReady }: {
-  businessId: string; txnId: string; memberId: string; typedMobile: string; profileMobile: string; onReady: (ready: boolean) => void
+export default function AbhaCommMobile({ businessId, txnId, memberId, typedMobile, profileMobile, aadhaarOtpMessage, onReady }: {
+  businessId: string; txnId: string; memberId: string; typedMobile: string; profileMobile: string; aadhaarOtpMessage: string; onReady: (ready: boolean) => void
 }) {
   const typed = /^[6-9][0-9]{9}$/.test(typedMobile)
   const masked = /[*xX]/.test(profileMobile)
-  const same = !typed || (masked ? last(profileMobile, 4) === last(typedMobile, 4) : last(profileMobile, 10) === typedMobile)
+  // ABDM can answer a creation with a blank mobile even when the Aadhaar one was typed. Its Aadhaar OTP message
+  // ends with that mobile's last four digits ("******1234"), the only other thing known about it.
+  const tail = aadhaarOtpMessage.match(/[*xX]{2,}(\d{4})/)?.[1]
+  const same = !typed || (!profileMobile ? tail === last(typedMobile, 4)
+    : masked ? last(profileMobile, 4) === last(typedMobile, 4) : last(profileMobile, 10) === typedMobile)
   const [phase, setPhase] = useState<'ask' | 'otp' | 'done'>('ask')
   const [mobileTxn, setMobileTxn] = useState('')
   const [msg, setMsg] = useState('')
