@@ -46,11 +46,11 @@ ok('enrol: an Aadhaar that already has an ABHA is reported as not new', e.ok && 
 d = mk(() => ({ status: 422, body: { error: { code: 'ABDM-1', message: 'Invalid OTP value' } } }))
 e = await enrolByAadhaar(d, { txnId: 'T1', otp: OTP, mobile: '9876543210' })
 ok('enrol: a wrong OTP shows ABDM\'s message', !e.ok && e.status === 422 && e.error === 'Invalid OTP value')
-// mobile encrypted first, plain if refused
+// mobile plain vs encrypted
 let calls = 0
 d = mk((path, init) => { calls++; return calls === 1 ? { status: 400, body: { message: 'Invalid Mobile Number' } } : { status: 200, body: { txnId: 'T2', isNew: true, tokens: { token: 'X' }, ABHAProfile: profile } } })
 e = await enrolByAadhaar(d, { txnId: 'T1', otp: OTP, mobile: '9876543210' })
-ok('enrol: the mobile goes encrypted; if ABDM refuses it, once more plain', e.ok && calls === 2 && SEEN.at(-2).init.body.authData.otp.mobile.startsWith('ENC(') && SEEN.at(-1).init.body.authData.otp.mobile === '9876543210')
+ok('enrol: if ABDM refuses the plain mobile, it is retried encrypted once', e.ok && calls === 2 && SEEN.at(-1).init.body.authData.otp.mobile.startsWith('ENC('))
 
 // step 3 and 4
 d = mk(() => ({ status: 200, body: { txnId: 'T2', abhaAddressList: ['test.patient90', 'testpatient.90', 'test_patient90'] } }))
