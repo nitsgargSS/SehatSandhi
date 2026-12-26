@@ -105,11 +105,11 @@ export async function enrolByAadhaar(d: Deps, a: { txnId: string; otp: string; m
     const b = body(mobile); b.authData.otp.otpValue = await d.encrypt(a.otp)
     return d.call('/abha/api/v3/enrollment/enrol/byAadhaar', { method: 'POST', body: b })
   }
-  // The docs list the communication mobile as plain 10 digits in this call, while the milestone page says
-  // mobile numbers are encrypted. Plain first; if ABDM rejects the mobile, once more encrypted.
-  let r = await send(a.mobile)
-  const mobileRejected = r.status === 400 && /mobile/i.test(reason(r.body, ''))
-  if (mobileRejected && a.mobile) r = await send(await d.encrypt(a.mobile))
+  // The docs disagree: the field table says plain 10 digits, the milestone page says mobiles are encrypted.
+  // Sent plain, the sandbox accepted the call but linked no mobile (26 Dec), so encrypted first, then plain.
+  let r = await send(await d.encrypt(a.mobile))
+  const why400 = `${reason(r.body, '')} ${Object.keys(r.body ?? {}).join(' ')}`
+  if (r.status === 400 && /mobile/i.test(why400)) r = await send(a.mobile)
   const profile = r.body.ABHAProfile as Record<string, unknown> | undefined
   const tokens = r.body.tokens as { token?: unknown } | undefined
   if (r.status === 200 && profile && typeof tokens?.token === 'string') {

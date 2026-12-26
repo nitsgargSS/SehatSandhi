@@ -194,7 +194,7 @@ export default function AbhaCreate({ businessId, memberId, patientName, patientP
         {profile.addresses.length > 0 && <div><b>ABHA address</b> {profile.addresses.join(', ')}</div>}
       </div>
       {memberId && details && <AbhaDetails value={details} onChange={setDetails} />}
-      {isNew && <AbhaCommMobile businessId={businessId} txnId={txnId} memberId={memberId} typedMobile={mobile} profileMobile={profile.mobile} aadhaarOtpMessage={message} onReady={setMobileReady} />}
+      {isNew && <AbhaCommMobile businessId={businessId} txnId={txnId} memberId={memberId} typedMobile={mobile} profileMobile={profile.mobile} onReady={setMobileReady} />}
       {memberId && isUnder18(profile.dob) && <GuardianConfirm patient={profile.name} initial={guardian} onChange={setConfirmed} />}
       {errBox}
       <div style={{ display: 'flex', gap: 8 }}>
